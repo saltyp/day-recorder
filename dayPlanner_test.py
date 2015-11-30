@@ -1,0 +1,21 @@
+#!/usr/bin/python
+#
+# tests dayPlanner.py
+
+
+
+from dayPlanner import *
+
+def test_addActivity() :
+	addActivity("pick nose","waste time")
+	showActivities()
+
+
+if __name__ == '__main__':
+    print '\nTesting showActivities... '
+    acts = showActivities()
+    print '\nTesting addActivity...'
+    test_addActivity()
+    print '\nTesting inputPlanned...'
+    readInPlanned()
+    print "\nSuccess!  All tests pass!"
