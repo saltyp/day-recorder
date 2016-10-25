@@ -9,7 +9,7 @@ DELETE FROM actual;
 
 CREATE TABLE activities (activity TEXT, category TEXT, PRIMARY KEY (activity, category)); 						
 CREATE TABLE planned (day TEXT, startTime TEXT, endTime TEXT, task REFERENCES activities(activity));
-CREATE TABLE actual (day TEXT, startTime TEXT, endTime TEXT, task REFERENCES activities(activity));
+CREATE TABLE completed (day TEXT, startTime TEXT, endTime TEXT, task REFERENCES activities(activity));
 -- include primary key
 -- include constraint that can't have 2 overlapping tasks
 
