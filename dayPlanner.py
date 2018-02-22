@@ -3,11 +3,26 @@
 # dayPlanner.py -- implementing functions to track planned and actualized activities
 #
 
-import sqlite3, datetime
+import sys, sqlite3, re
+# from datetime import *
+import datetime as dt
+from statistics import mean, stdev
+from tabulate import tabulate
+import readline
+
+import TestDatetime
+
+if 'libedit' in readline.__doc__:
+    readline.parse_and_bind("bind ^I rl_complete")
+else:
+    readline.parse_and_bind("tab: complete")
+
 
 def connect():
     """Connect to the sqlite3 database.  Returns a database connection."""
     return sqlite3.connect("dayPlanner.db")
+
+############# SETTING UP #####################################################
 
 def createTables():
     DB = connect()
@@ -31,7 +46,6 @@ def clearTable():
     """Remove all entries of a specified table from the database."""
     DB = connect()
     c = DB.cursor()
-
     table = 'planned'
     c.execute('DELETE FROM {tn};'.format(tn=table))
     DB.commit() #provides concurrency 
@@ -136,8 +150,8 @@ def showAllEvents():
 
 def readInDate() :
     #create a datetime.date object, which you send a today() message to
-    d = datetime.date.today() 
-    dt = datetime.timedelta(days=int(raw_input('Please enter the number of days from today(eg 0, 1, 2, etc) : ')))
+    d = dt.date.today() 
+    dt = dt.timedelta(days=int(raw_input('Please enter the number of days from today(eg 0, 1, 2, etc) : ')))
     d = d + dt 
     return d
 
@@ -146,7 +160,7 @@ def readInTime():
     while True:
         t = raw_input('\tPlease enter the start time (format 0000): ')
         try:
-            t = datetime.datetime.strptime(t,f).time()
+            t = dt.datetime.strptime(t,f).time()
             break
         except ValueError:
             print 'Please reenter time in the specified format:'
@@ -156,7 +170,7 @@ def readInDurn():
     """Returns timedelta object""" 
     durn = raw_input('Please enter the duration of the task (in min) : ')
     durn = int(60*float(durn))
-    durn = datetime.timedelta(seconds = durn) 
+    durn = dt.timedelta(seconds = durn) 
     return durn
 
 def addEvent(table, day, startTime, endTime, task):
@@ -185,7 +199,7 @@ def readInEvent():
         t0 = readInTime() #returns datetime time object    
         dt = readInDurn() #returns datetime timedelta object
         # combine times, dates to give datetime objects; then add timedelta to datetime instance
-        d0 = datetime.datetime.combine(d,t0)
+        d0 = dt.datetime.combine(d,t0)
         d1 = d0+dt
         # convert all dates & times to strings before adding them to SQL table
         f = '%Y-%m-%d %H:%M'
@@ -213,7 +227,18 @@ def showActivity():
                 print row
         print '\n'
         # perform summary statistics
-
-
     DB.close()
     
+def transDB(table):
+    # remove date prefaces to times
+    DB = connect()
+    c = DB.cursor()
+    c.execute('SELECT * FROM {tn};'.format(tn=table))
+    for row in c.fetchall():
+        st = re.sub(r'\d{4}-\d{2}-\d{2} ','',row[1])
+        et = re.sub(r'\d{4}-\d{2}-\d{2} ','',row[2])
+        c.execute('''UPDATE {tn} SET startTime = ?, endTime =? 
+                            WHERE day = ? AND startTime = ? AND endTime = ?;
+                            '''.format(tn=table),(st,et,row[0],row[1],row[2]))
+    DB.commit()
+    DB.close()
