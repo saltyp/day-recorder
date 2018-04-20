@@ -16,25 +16,42 @@ if 'libedit' in readline.__doc__:
 else:
     readline.parse_and_bind("tab: complete")
 
+############# GLOBAL VARIABLES #####################################################
 
+DB_to_use = "dayPlanner.db"
+T1 = 'dayrecord'
+ATT1 = 'what' 
+T2 = 'tasks'
+ATT2 = ATT1
+SEN_ATT2 = 'project'
+T3 = 'activities'
+ATT3 = SEN_ATT2
+SEN_ATT3 = 'activity'
+T4 = 'supercat'
+ATT4 = SEN_ATT3
+SEN_ATT4 = 'category'
+
+############## UTIL FUNCTIONS #####################################################
+
+def maxdepth(l):
+    if isinstance(l, list):
+        return 1 + max(maxdepth(item) for item in l)
+    else:
+        return 0
+
+def print_listoflist(lol):
+    #print a list of list in the form of 
+    #MODIFICATION TODO : use depth to extend for any type of table (currently only handles 2)
+    for item in lol :
+        tex = "%s : " %item[0] #first item
+        for j in item[1]:
+            tex = tex+" %s, " %j #sub-items
+        print("\t",tex)
+
+############## DB CONNECTIVITY #####################################################
 def connect():
     """Connect to the sqlite3 database.  Returns a database connection."""
-    return sqlite3.connect("dayPlanner.db")
-
-############## PULL RAW DATA FROM DB #####################################################
-def pulltables():
-    # using pandas framework, pull all the tables from db into pandas df
-    # which we then return 
-    DB = connect()
-    c = DB.cursor()
-    q1='''SELECT * FROM dayrecord
-            ORDER BY day DESC;''' #dayrecord OR completed 
-    q2='''SELECT * FROM tasks;'''
-    q3='''SELECT * FROM projects;'''
-    df_dayrecord = pd.read_sql(q1, DB)
-    df_tasks = pd.read_sql(q2, DB)
-    df_cats = pd.read_sql(q3, DB)
-    return (df_dayrecord, df_tasks, df_tasks)
+    return sqlite3.connect(DB_to_use)
 
 def pull_todf(tn):
     #pulls table into pandas dataframe
@@ -46,9 +63,7 @@ def pull_todf(tn):
     DB.close()
     return df
 
-
 ############# PULL SUMMARY STATISTICS #####################################################
-
 
 def sumt_bytask(tn,field, d1,d2):
     #uses pandas framework to calc amount of time spent on each entry:
@@ -110,23 +125,23 @@ def sumt_bytask_sql(tn,field, d1,d2):
 ############# CLEAN UP DATABASES #####################################################
 
 #fill in missing fields of associated tables
-def find_dangles(t1='dayrecord', relatt1 = 'what', t2='tasks',relatt2 = 'task' , sen_attr2 = 'project' , max=30):
+def find_dangles(t1=T1, relatt1 = ATT1, t2=T2,relatt2 = ATT2 , sen_attr2 = SEN_ATT2 , max=30):
     # finds missing relationships between two tables t1 and t2
     
     # INPUT : names of schemas' tuple fields :
         # relatt1 : name of the field (keyname_here) in the table #1 being queried
         # relatt2 :  -"- in the table #2 -"- to which the above should correspond
         # sen_attr2 : the key's other more 'senior' tuple in the table #2
-    # OUTPUT : dangles as well as existing senior attributes of the 2nd table
+    # OUTPUT : dangles (a list of items) as well as existing senior attributes (list) of the 2nd table
 
     # perform the queries:
     DB = connect()
     c = DB.cursor()   
     c.execute("PRAGMA foreign_keys = ON;")
     #list of missing relationships, in descending order of frequency:
-    c.execute('SELECT {k1} FROM {t1n} a LEFT JOIN {t2n} b ON a.{k1} = b.{k2} \
+    c.execute('SELECT a.{k1} FROM {t1n} a LEFT JOIN {t2n} b ON a.{k1} = b.{k2} \
                 WHERE b.{k2} IS NULL \
-                GROUP BY {k1} ORDER BY COUNT({k1}) DESC \
+                GROUP BY a.{k1} ORDER BY COUNT(a.{k1}) DESC \
                 LIMIT {m};'\
                 .format(k1=relatt1, k2=relatt2,t1n=t1, t2n=t2,m=max)) 
     dangles = [str((row[0])) for row in c.fetchall()]
@@ -138,136 +153,106 @@ def find_dangles(t1='dayrecord', relatt1 = 'what', t2='tasks',relatt2 = 'task' ,
     print("{} recorded {}'s in the {} table are not found in the {} table.".format(len(dangles),relatt1,t1,t2))
     return dangles, exsatts
 
-
-def print_listoflist(out,2):
-    pass
-
-def print_relshps(t='activities',att1='project',sratt='activity'):
+def print_relshps(t=T3,att1=ATT3,sratt=SEN_ATT3):
     #print a set of relationships in the form of t3 att1 : att2, att2, att2, ...
-
+    
     #alternative 1 : use pandas
     df = pull_todf(t)
-    # atts = [c for c in pd.unique(df[att1])]
-    grouped = df[att1].groupby(df[sratt]) #
-    out = [(name,list(group)) for name, group in grouped] #
-    print_listoflist(out,2)
+    cnames = df.columns.values.tolist()
+    grouped = df[att1].groupby(df[sratt])
+    out = [(name,list(group)) for name, group in grouped]
+    print("\n\t",functools.reduce(lambda x,y : y+":\t"+x, cnames))
+    print("\t",'-'*50)
+    print_listoflist(out)
 
-    #alternative 2 :
-    DB = connect()
-    c = DB.cursor()   
-    c.execute("PRAGMA foreign_keys = ON;")
-    c.execute('SELECT {hatt} FROM {_t} \
-                GROUP BY {hatt} ORDER BY COUNT({hatt}) DESC;'\
-                .format(hatt=sratt,_t=t)) #head attribute
-    headatts=[str((row[0])) for row in c.fetchall()] #head attributes 
-    print(headatts)
+    # #alternative 2 :
+    # DB = connect()
+    # c = DB.cursor()   
+    # c.execute("PRAGMA foreign_keys = ON;")
+    # c.execute('SELECT {hatt} FROM {_t} \
+    #             GROUP BY {hatt} ORDER BY COUNT({hatt}) DESC;'\
+    #             .format(hatt=sratt,_t=t)) #head attribute
+    # headatts=[str((row[0])) for row in c.fetchall()] #head attributes 
+    # print(headatts)
     
+def prompt_fillatt(_d,t, att, sen_attr=SEN_ATT3):
+    # prompts user to fill in the attribute of a given tuple _d
+    # returns (breakbool, insertion) 
+        # : breakbool boolean indicating if the code should be continued
+        # : insertion which if None indicates abort
+    print ("... (Q to quit & rollback, S to stop, /R to remind of existing attributes' relationships, '' to skip) : \n")    
+    while True :
+        ui1=input("... Please specify {} for {}:".format(sen_attr,_d)) # prompt to enter category
+        if ui1 == '/R':
+            print_relshps(t, att, sen_attr)
+        elif ui1 == 'Q':
+            print("Filling of dangles aborted. No insertions executed.")
+            return False, None
+        elif ui1 == 'S':
+            print("Filling of dangles stopped. Current list of insertions will be executed.")
+            return False, []
+        else:
+            return True,ui1
 
-
-
-    
-
-
-
-    # for hc in headcats:
-    #     #find which subcats
-    #     c.execute()
-    #     subcats=[str((row[0])) for row in c.fetchall()] #existing attributes 
-    #     #make string headcat: subcat1, subcat2, ....etc
-    # print out the string
-
-    #   for item in head_catl:
-    #     subitems = [i[0] for i in expcats if i[1] == item]
-    #     tex = "\t %s : " %item 
-    #     for j in subitems:
-    #       tex = tex+" %s, " %j
-    #     print tex  
-
-
-def fill_dangles(dangles, exatts, t2='tasks',att = 'task' , sen_attr = 'project',t3='activities'):
+def fill_dangles(dangles, exatts, t2=T2,att = ATT2 , sen_attr = SEN_ATT2,t3=T3, sen_attr3=SEN_ATT3):
     # finds missing relationships between two tables t1 and t2
     # example : fill in 2nd table "tasks" to match the table dayrecord 'what' field
     # when an entry in dayrecord does not have a matching 'task' field in table tasks, prompt user to fill that in
-    # INPUT ARGS: t = tablename, max = max no of items to return
     
     # TODOs 
     # modification : include readline module to use predictive keying in
     
-    #names of schemas' tuple fields:
-    
     #prompt user to either add one of the dangles to one of the existing attributes, or else create a new attribute
-    #which is then added to the senior table :    
-
-    # prompt user to specify which next-to-top table's attribute for this task to be added to 
-    
+    # which is then added to the senior table :    
     print("Please add a {} for each {}, either from following list or creating a new one:".format(sen_attr,att))
-    print_relshps(t2, att, sen_attr)
-
-      
-    #   for item in head_catl:
-    #     subitems = [i[0] for i in expcats if i[1] == item]
-    #     tex = "\t %s : " %item 
-    #     for j in subitems:
-    #       tex = tex+" %s, " %j
-    #     print tex  
-
-    #   print ("\n (Q to quit & rollback, S to stop, ? to query related transactions) : \n")
-    #   for r in recipl:
-    #     if r not in payeel :
-    #       # first prompt for head_cat & then drill down to exp_cat
-    #       # prompt for head_cat:
-    #       completer = MyCompleter(head_catl) #create a MyCompleter instance 
-    #       readline.set_completer(completer.complete) #set MyCompleter's complete function as the new readline completer function
-    #       ans1 = raw_input("%s super-category:  " %r ) # prompt to enter category
-    #       if ans1 == '?':
-    #         print ("\n ... transactions related to %s :" %r)
-    #         alltransxByN(expensestn, r)
-    #         ans1 = raw_input("\n %s super-category:  " %r )
-    #       # prompt for exp_cat:
-    #       if ans1 in head_catl:
-    #         # show sub-categories:
-    #         exp_catl = [item[0] for item in expcats if item[1] == ans1]
-
-    #         completer = MyCompleter(exp_catl) #create a MyCompleter instance 
-    #         readline.set_completer(completer.complete) #set MyCompleter's complete function as the new readline completer function
-    #         ans = raw_input("\t %s 's expense-category within %s:  " %(r, ans1)) # prompt to enter category
-    #         if ans == 'Q':
-    #           DB.rollback()
-    #           break
-    #         elif ans == 'S':
-    #           DB.commit()
-    #           break
-    #         else :
-    #           for attempt in range(2):
-    #             try:          
-    #               c.execute('INSERT INTO {tn} (payee, pmtcategory) VALUES (?,?);'.\
-    #                   format(tn = payeestn), (r, ans,))
-    #             except (sqlite3.IntegrityError, sqlite3.OperationalError) as err:  
-    #               print "Error given : ",err
-    #               if 'FOREIGN KEY' in str(err) :                
-    #                 addf = raw_input("%s isn't in the category table. Would you like to add it (Y/N)? " %ans)
-    #                 if addf == 'Y' :
-    #                   headcat = raw_input("Please specify head category for %s :  " %ans)
-    #                   c.execute('INSERT INTO {tn} (exp_cat, head_cat) VALUES (?,?);'.format(tn = 'categories'), (ans, headcat,))
-    #                 else :
-    #                   break
-    #             except:
-    #               print "Not entered (reason unknown)"
-    #               break
-    #             else:
-    #               break
-    #       else:
-    #         #if entered super-category is not in head_catl, then do nothing (eg carriage return just entered) unless Q or S
-    #         if ans1 == 'Q':
-    #           DB.rollback()
-    #           break
-    #         elif ans1 == 'S':
-    #           DB.commit()
-    #           break
-    #         else : 
-    #           pass    
-    # DB.commit()
-    # DB.close()
+    l = len(dangles)
+    i = 0 #current position in dangles array
+    insertions = []
+    while i < l:
+        _d = dangles[i]
+        contbool, insert = prompt_fillatt(_d,t2, att, sen_attr)
+        if contbool == False:
+            if insert is None: #if prompt has gotten an abort, then delete insertions list an abort
+                insertions = []
+            break #exit loop
+        elif insert == '':
+            continue #skip this item
+        else:
+            insertions.append((_d,ui1))
+            i += 1
+            # <> : now fill in for higher-category if it s a new item
+    if insertions:
+        #exited loop, now write to DB:
+        DB = connect()
+        c = DB.cursor()   
+        c.execute("PRAGMA foreign_keys = ON;")
+        num_ins = 0 #keeps track of number of executed INSERT INTO
+        for item in insertions:
+            try:          
+                c.execute('INSERT INTO {tn} ({att1},{att2}) VALUES {tuple};'.\
+                    format(tn = t2, att1 = att, att2 = sen_attr,tuple=item))
+            except (sqlite3.IntegrityError, sqlite3.OperationalError) as err:  
+                print("Error given : ",err)
+                if 'FOREIGN KEY' in str(err) :                
+                    addf = input("{} isn't in the category table. Would you like to add it (Y/N)? ".format(item[1]))
+                    if addf == 'Y' :
+                        _, insert2 = prompt_fillatt(item[1],t3,sen_attr, sen_attr3)
+                        c.execute('INSERT INTO {tn} ({att1},{att2}) VALUES {tuple};'.\
+                            format(tn = t3, att1 = sen_attr, att2 = sen_attr3,tuple=insert2))
+                # else :
+                #   break
+            except: #general error
+                print("Insertion into table not completed -reason unknown.")
+                break
+            else:
+                num_ins += 1 
+        ans = input("Number of insertions executed = {}. Proceed to commit to database ? (Y/N)".format(num_ins))
+        if ans.lower() == 'y':
+            DB.commit()
+        else :
+            DB.rollback()
+            print("Completion of insertions aborted and not executed.")
+        DB.close()
 
 
 ############# CODE TESTING #####################################################
@@ -275,22 +260,18 @@ def main():
     #tests to run:
 
     #sumt_bytask_sql:
-    tn = 'dayrecord'
-    task = 'yoga'
-    s = '2018-02-01'
-    e = '2018-05-01'
-    tt,_ = sumt_bytask_sql(tn,task,s,e)
-    print(tt)
+    # tn = 'dayrecord'
+    # task = 'yoga'
+    # s = '2018-02-01'
+    # e = '2018-05-01'
+    # tt,_ = sumt_bytask_sql(tn,task,s,e)
+    # print(tt)
     # print(tobj(startt))
     # print(dtobj(day,startt))
     
-    #pulls in data:
-    pull_todf('tasks')
-
     # finds missing relationships between two tables t1 and t2
     # example : fill in 2nd table "tasks" to match the table dayrecord 'what' field
     dangles, exsatts = find_dangles() 
-    print(len(dangles)) 
     fill_dangles(dangles, exsatts)
 
     #pull tables :
