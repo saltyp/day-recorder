@@ -1,0 +1,9 @@
+.DS_Store
+TestDB.db
+__pycache__/
+dayPlanner.db
+dbbackup/
+old/
+output.txt
+sample_queries_dayPlanner.sql
+scrap/
