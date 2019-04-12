@@ -11,7 +11,7 @@ import numpy as np
 
 # import TestDatetime
 # import PandaSQL as ps
-import TestStr 
+# import TestStr 
 
 if 'libedit' in readline.__doc__:
     readline.parse_and_bind("bind ^I rl_complete")
@@ -181,16 +181,16 @@ def sumt_bytask_sql(tn,field, d1,d2):
             ORDER BY day DESC;'''
         df = pd.read_sql(query, DB, params=(('%'+field+'%'),d1,d2,))
         # manipulate data:
-        df['hours'] = df[['day','startTime','endTime']].apply(lambda x: td(*x).total_seconds()/3600, axis=1)
+        df['hours'] = df[['day','startTime','endTime']].apply(lambda x: td(*x).total_seconds()/3600 , axis=1) 
         # show descriptive stats, whilst removing NaN
-        print(df.agg({'day': 'count', 'hours': ['sum','mean','std']}))
+        print(df.agg({'day': 'count', 'hours': ['sum', 'mean', 'std']}))
 
         th = (df['hours'].sum()) //1
         print(str(th)+" hours")
-        
+
         DB.close()
         return th, df
-        
+
     else:
         print("Choose a valid method for function sumt_bytask_sql")
 
@@ -425,9 +425,6 @@ def activitysnap(tn,d1,d2,item=None):
 
     # produce 2 groupby objects : to answer, how much time have I spent on this, and what does my day (then week/month/etc) look like :
     
-def activityroll():
-    # OUTPUT : rolling query showing by intvl  :
-    pass
 
 ############# CODE TESTING #####################################################
 def main():
