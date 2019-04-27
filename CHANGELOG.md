@@ -1,6 +1,23 @@
 changelog for dayplanner
 
+*ORDERED TASKS TO DO*
 
+
+
+*CHANGES NEEDED*
+
+
+
+****************************************************************************************************
+*DONE* 
+20190412:
+- migrated over data from old db to a new db "day_record.db". (seems you can't use Alembic to do this on an already)
+    + created ORM declarative schema (
+    + since different unique constraints, and some failed with old db, due to some 2x100 events with duplicate start or end times, 
+    I deleted these (can see .sql for attempts to adust records - delete_uniq_fails.sql)
+    + copied over records from dayRecord.db to day_record.db using :
+            sqlite> attach database 'dayRecord.db' as origdb;
+            sqlite> INSERT INTO act_recs (day, startt, endt, a_done) SELECT day, startTime,endTime, what FROM origdb.dayrecord;
 20170724:
 - new tables added. Now we have :
 ie tackskiva garderob (table: completed == dayrecord) | garderobhack (table: task == activities) | mobelsnickeri (table:activity == projects) | DIY (table: supercategory)  
