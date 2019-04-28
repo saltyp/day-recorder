@@ -1,7 +1,9 @@
 from dateutil.parser import parse
 import datetime as dt
-import dr_schema as s
+
 import myutil as util
+import dr_schema as s
+import dr_bll as bll
 
 from sqlalchemy import exc  # for exceptions
 import pandas as pd
@@ -90,19 +92,29 @@ def choose_time(return_none=False, greeting='Enter time: [now] >>>'):
     return parse_time(t1, return_none=False)
 
 
-def collapse_acts(act_list, count_thresh=1):
-    """ collapse many records into 1 record. Move over activity to 
-    """
-    pass
+def start_collapse(session, _act_names):
+    """give option to collapse all activities below certain counts to the same activity, 
+    moving over activity name to comments"""
+
+    collapse_prompt_2 = "Please enter count of items below which will collapse to same activity >>> "
+    collapse_prompt_3 = "Please enter name of collapsed activity name >>> "
+
+    count_thresh = input(collapse_prompt_2)
+    try:
+        count_thresh = int(count_thresh)
+    except Exception as err:
+        print("Threshold must be an integer!. Aborting collapse.")
+    else:
+        updated_actvty_name = input(collapse_prompt_3)
+        collapse_stats = bll.collapse_acts(session, _act_names, count_thresh, updated_actvty_name)
 
 
 def choose_activity(session, greeting='Enter activity >>> '):
     # enter some characters (eg4) -> send sql query (select where like '%cha%') to bl which sends back results
     # also asks if user wants to collapse many records
     greeting = "Choose activity : please enter some letters for activity and hit enter >>> "  # override
-    collapse_greeting = "Collapse all items below certain count (y/[n]) >>> ?"
-    collapse_greeting_2a = "Please enter count of items below which will collapse to same activity >>> "
-    collapse_greeting_2a = "Please enter name of collapsed activity name >>> "
+    collapse_prompt = "Collapse all items below certain count (y/[n]) >>> ?"
+
     distinct_stats = dict()
 
     keyedin_ = input(greeting)
@@ -111,18 +123,11 @@ def choose_activity(session, greeting='Enter activity >>> '):
         for _act in similar_acts.distinct():
             distinct_stats[_act[0]] = similar_acts.filter(s.ActvtyRec.a_done == _act[0]).count()  # since distinct returns 1-item tuple : eg (queryresult, )
         # distinct_stats_t = sorted(distinct_stats.items(), key=lambda t: t[1], reverse=True)
-        _acts, _counts = list(distinct_stats.keys()), list(distinct_stats.values())
-        print("\n", pd.Series(_counts, index=_acts).sort_values(ascending=False).head(5))
+        _act_names, _counts = list(distinct_stats.keys()), list(distinct_stats.values())
+        print("\n", pd.Series(_counts, index=_act_names).sort_values(ascending=False).head(5))
         keyedin_ = input(greeting)
-    # give option to collapse all activities below certain # counts to the same activity, moving over activity name to comments
-    if input(collapse_greeting).lower() == 'y':
-        count_thresh = input(collapse_greeting_2)
-        try:
-            count_thresh = int(count_thresh)
-        except Exception as err:
-            print("Threshold must be an integer!. Aborting collapse.")
-        else:
-            collapse_acts(_acts, count_thresh)
+    if input(collapse_prompt).lower() == 'y':
+        start_collapse(session, _act_names)
 
     # now use this as basis for myCompleter
     readline.set_completer(MyCompleter(_obj_names).complete)
@@ -133,7 +138,7 @@ def choose_activity(session, greeting='Enter activity >>> '):
 def test_input():
     keyedin_ = 'workout'
 
-    # similar_stats = similar_acts.distinct()
+    # similar_stats = similar_act_names.distinct()
 
     # create a readline object from these results
 
@@ -160,9 +165,7 @@ def record_activity(session):
     st = choose_time(greeting='Enter start time [now] (eg 22:39) >>> ')
     et = choose_time(greeting='Enter end time [now] (eg 22:39) >>> ')
     acty = choose_activity(session, greeting='Enter activity >>> ')
-
     event_ = s.ActvtyRec(day=d, startt=st, endt=et, a_done=acty)
-
     try:
         #add & commit
         session.add(event_)

@@ -5,6 +5,18 @@ changelog for dayplanner
 
 
 *CHANGES NEEDED*
+ + sqlite3 does not support Time format. Problem is that Alembic implements Time as CREATE ... TIME() statement
+     Possible solutions: (Pro/Con)
+         - use another dbms like mysql which does support this
+         - use datetime instead of time stamp
+         - change column type in SA to be String, which is then converted to time in python
+         - same as above, but use SA s TypeDecorator
+         - "", but use override compiler (DONE, but didn't solve loading data from sqlite)
+         
+
+         
+
+
 
 
 

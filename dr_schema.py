@@ -2,14 +2,22 @@
 # ==================================================================================================
 
 
-from sqlalchemy import create_engine, Column, Integer, String, Date, Time
+from sqlalchemy import create_engine, Column, Integer, String, Date  # Text, Time
 from sqlalchemy import ForeignKey, PrimaryKeyConstraint, UniqueConstraint, CheckConstraint, ForeignKeyConstraint, Index
 from sqlalchemy import create_engine
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 
-
 import datetime as dt
+
+# for working around sqlite problem with Time
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.types import TIME
+
+
+@compiles(TIME, "sqlite")
+def compile_time_sqlite(type_, compiler, **kw):
+    return "TEXT"
 
 
 # ============ CONSTANTS ================================================================
@@ -42,14 +50,17 @@ class ActvtyRec(Base):  # activity record
     __tablename__ = 'act_recs'
     a_id = Column(Integer, primary_key=True)
     day = Column(Date, index=True)
-    startt = Column(Time, index=True)
-    endt = Column(Time)
+    startt = Column(TIME, index=True)  # Time not supported by sqlite3; therefore need to convert to string from time if setting, from string to time if getting
+    endt = Column(TIME)
     a_done = Column(String(40), ForeignKey('act_cats.a_done'), index=True)  # many-to-one
     comments = Column(String(50), default='NFI')
 
     __tableargs__ = (UniqueConstraint(day, startt, name='uniq_startt'),
                      UniqueConstraint(day, endt, name='uniq_endt'),
                      )
+
+    def __repr__(self):
+        return "<Activity record ('%s','%s','%s','%s','%s')>" % (self.day, self.startt, self.endt, self.a_done, self.comments)
 
 
 class ActvtyCat(Base):  # an activity category

@@ -1,8 +1,8 @@
-"""Add first ORM models.
+"""2nd try to resolve sqlite lack of Time type by introducing SA overriding type compilation
 
-Revision ID: 7a8e0cee9038
+Revision ID: 40e25825da0b
 Revises: 012578ec09ec
-Create Date: 2019-04-12 12:34:55.346149
+Create Date: 2019-04-28 11:46:07.846417
 
 """
 from alembic import op
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision = '7a8e0cee9038'
+revision = '40e25825da0b'
 down_revision = '012578ec09ec'
 branch_labels = None
 depends_on = None
@@ -26,10 +26,10 @@ def upgrade():
     op.create_table('act_recs',
     sa.Column('a_id', sa.Integer(), nullable=False),
     sa.Column('day', sa.Date(), nullable=True),
-    sa.Column('startt', sa.Time(), nullable=True),
-    sa.Column('endt', sa.Time(), nullable=True),
+    sa.Column('startt', sa.TIME(), nullable=True),
+    sa.Column('endt', sa.TIME(), nullable=True),
     sa.Column('a_done', sa.String(length=40), nullable=True),
-    sa.Column('comments', sa.String(length=50), nullable=True),
+    sa.Column('comments', sa.String(length=60), nullable=True),
     sa.ForeignKeyConstraint(['a_done'], ['act_cats.a_done'], ),
     sa.PrimaryKeyConstraint('a_id'),
     sa.UniqueConstraint('day', 'endt', name='uniq_endt'),
