@@ -12,7 +12,8 @@ changelog for dayplanner
          - change column type in SA to be String, which is then converted to time in python
          - same as above, but use SA s TypeDecorator
          - "", but use override compiler (DONE, but didn't solve loading data from sqlite)
-         
+         - -> change timestamps so that they are 
+
 
          
 

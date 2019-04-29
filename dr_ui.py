@@ -8,6 +8,7 @@ import dr_bll as bll
 from sqlalchemy import exc  # for exceptions
 import pandas as pd
 
+
 # ====== CONSTANTS =================================================================================
 DEFAULT_DB = 'day_record.db'
 SHOW_RESULTS_NO = 5
@@ -98,7 +99,6 @@ def start_collapse(session, _act_names):
 
     collapse_prompt_2 = "Please enter count of items below which will collapse to same activity >>> "
     collapse_prompt_3 = "Please enter name of collapsed activity name >>> "
-
     count_thresh = input(collapse_prompt_2)
     try:
         count_thresh = int(count_thresh)
@@ -114,21 +114,18 @@ def choose_activity(session, greeting='Enter activity >>> '):
     # also asks if user wants to collapse many records
     greeting = "Choose activity : please enter some letters for activity and hit enter >>> "  # override
     collapse_prompt = "Collapse all items below certain count (y/[n]) >>> ?"
-
-    distinct_stats = dict()
-
     keyedin_ = input(greeting)
     while keyedin_ != '':
         similar_acts = session.query(s.ActvtyRec.a_done).filter(s.ActvtyRec.a_done.like('%' + keyedin_ + '%'))
+        distinct_stats = dict()
         for _act in similar_acts.distinct():
             distinct_stats[_act[0]] = similar_acts.filter(s.ActvtyRec.a_done == _act[0]).count()  # since distinct returns 1-item tuple : eg (queryresult, )
         # distinct_stats_t = sorted(distinct_stats.items(), key=lambda t: t[1], reverse=True)
         _act_names, _counts = list(distinct_stats.keys()), list(distinct_stats.values())
-        print("\n", pd.Series(_counts, index=_act_names).sort_values(ascending=False).head(5))
-        keyedin_ = input(greeting)
+        print(pd.Series(_counts, index=_act_names).sort_values(ascending=False).head(5), "\n")
+        keyedin_ = input("Re-enter? " + greeting)
     if input(collapse_prompt).lower() == 'y':
         start_collapse(session, _act_names)
-
     # now use this as basis for myCompleter
     readline.set_completer(MyCompleter(_obj_names).complete)
     _obj_name = input("Add a(nother) {} from {} : >>  ".format(orm_class, _obj_names))
@@ -137,9 +134,7 @@ def choose_activity(session, greeting='Enter activity >>> '):
 
 def test_input():
     keyedin_ = 'workout'
-
     # similar_stats = similar_act_names.distinct()
-
     # create a readline object from these results
 
 
@@ -193,8 +188,8 @@ class TaskMenu:
 
     def user_choose(self, session=None, db=None, welcome_str=std_prompt, farewell_str=std_farewell):
         """prompt user to choose, implement choice & then begin again """
-        if self.session is not None:
-            session = self.session
+        if session is not None:  # update
+            self.session = session
         while True:
             print("\nWhat would you like to do ? (Enter to exit)")
             for i, t in enumerate(self.task_choices):
@@ -203,15 +198,18 @@ class TaskMenu:
             if choice == '':
                 break
             else:
-                if session:
-                    session.expire_all()  # refresh all connections in case dbase updated
-                else:
+                if self.session:
+                    self.session.expire_all()  # refresh all connections in case dbase updated
+                else:  # connect to a session
                     if not db:
                         db_url = prompt_for_db()
-                    session, _ = s.loadSession(db_url, FK_on=True)
-                    self.session = session
+                    # session, _ = s.loadSession(db_url, FK_on=True)
+                    dal = s.DataAccessLayer(db_url)
+                    dal.connect()
+                    dal.create_session()
+                    self.session = dal.session
                 choice = int(choice)
-                chosen = self.task_methods[choice - 1](session)
+                chosen = self.task_methods[choice - 1](self.session)
             print("\n")
         print(farewell_str)
 

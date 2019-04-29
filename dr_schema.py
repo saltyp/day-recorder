@@ -20,28 +20,49 @@ def compile_time_sqlite(type_, compiler, **kw):
     return "TEXT"
 
 
+import sqlalchemy.types as types
+from dateutil.parser import parse
+
+
 # ============ CONSTANTS ================================================================
 # connect to database
-# engine = create_engine('sqlite:///day_record.db')
 Base = declarative_base()
 
 
-def loadSession(db_url, FK_on=False):
-    # create session:
-    is_sqlite = 'sqlite' in db_url
-    try:
-        engine = create_engine(db_url, pool_pre_ping=True)  # , echo=True)  # define location of (eventual or already existing) table
-        # goes into database & adds classes tb created as new db tables. Does not overwrite existing tables :) ! Since I put it globally, it gets executed regardless if running this script as __main__ or not.
-        Base.metadata.create_all(engine, checkfirst=True)
-    except Exception as exc_:
-        print("Error: (caught) : Exception encountered in trying to connnect to db! ")
-        print(exc_)
-    else:
-        Session = sessionmaker(bind=engine)  # create a session class that binds to the
-        session = Session()
-        if FK_on and is_sqlite:
+class DataAccessLayer:
+    """
+    instead of using loadSession stand-alone function that returns session, engine; use this
+    (advs: attributes can be easily added, and thereby much more easily accessed than returning arrays)
+    Usage:
+        dal = DataAccessLayer(db_url)
+        dal.connect()
+        dal.create_session()
+        a_session = dal.session
+    """
+
+    def __init__(self, db_url='some conn string', FK_on=False):
+        self.engine = None
+        self.session = None
+        self.db_url = db_url
+        self.is_sqlite = 'sqlite' in db_url
+        self.FK_on = FK_on
+
+    def connect(self):
+        """ creates a session which can then be accessed as the attribute of the instance
+        """
+        try:
+            self.engine = create_engine(self.db_url, pool_pre_ping=True)
+            Base.metadata.create_all(self.engine, checkfirst=True)
+        except Exception as exc_:
+            print("Error: (caught) : Exception encountered in trying to connnect to db! ")
+            print(exc_)
+        else:
+            self.Session = sessionmaker(bind=self.engine)
+
+    def create_session(self):
+        self.session = self.Session()
+        if self.FK_on and self.is_sqlite:
             session.execute('pragma foreign_keys=on')
-        return session, engine
 
 
 class ActvtyRec(Base):  # activity record
@@ -68,3 +89,8 @@ class ActvtyCat(Base):  # an activity category
     # r_id = Column(Integer, primary_key=True)  # a unique activity id
     a_cat = Column(String(40), primary_key=True)
     a_done = Column(String(40))  # , index=True)
+
+
+# ======== STARTERS ================================================================================
+
+dal = DataAccessLayer()  # starting instance can be used by others (needs to have attributes modified)
