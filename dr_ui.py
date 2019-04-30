@@ -1,7 +1,7 @@
 from dateutil.parser import parse
 import datetime as dt
 
-import myutil as util
+import myutil as u
 import dr_schema as s
 import dr_bll as bll
 
@@ -11,43 +11,10 @@ import pandas as pd
 
 # ====== CONSTANTS =================================================================================
 DEFAULT_DB = 'day_record.db'
-SHOW_RESULTS_NO = 5
-
-
-# ======== INTERACTION UTILS =======================================================================
-import readline
-import rlcompleter
-if 'libedit' in readline.__doc__:
-    readline.parse_and_bind("bind ^I rl_complete")
-else:
-    readline.parse_and_bind("tab: complete")
-
-
-class MyCompleter(object):  # Custom completer
-    """
-    usage : readline.set_completer(MyCompleter(_obj_names).complete)
-            _obj_name = input("Add a(nother) {} from {} : >>  ".format(orm_class, _obj_names))
-    """
-
-    def __init__(self, options):
-        self.options = sorted(options)
-
-    def complete(self, text, state):
-        if state == 0:  # on first trigger, build possible matches
-            if text:  # cache matches (entries that start with entered text)
-                self.mymatches = [s for s in self.options
-                                  if s and s.lower().startswith(text.lower())]
-            else:  # no text entered, all matches possible
-                self.mymatches = self.options[:]
-        # return match indexed by state
-        try:
-            # print("state: ", state, "; text: ", text)
-            return self.mymatches[state]
-        except IndexError:
-            return None
-
+SHOW_RESULTS_NO = 20
 
 # ===================================================================================================
+
 
 def prompt_for_db():
     # assumes sqlite
@@ -93,62 +60,100 @@ def choose_time(return_none=False, greeting='Enter time: [now] >>>'):
     return parse_time(t1, return_none=False)
 
 
-def start_collapse(session, _act_names):
+def start_collapse(session, _act_names, _counts):
     """give option to collapse all activities below certain counts to the same activity, 
-    moving over activity name to comments"""
+    moving over activity name to comments
 
-    collapse_prompt_2 = "Please enter count of items below which will collapse to same activity >>> "
-    collapse_prompt_3 = "Please enter name of collapsed activity name >>> "
+    implementation eg : 
+    # option to collapse entries :
+    collapse_prompt = "... Collapse all items below certain count (y/[n]) >>> ?"
+    while input(collapse_prompt).lower() == 'y':
+        start_collapse(session, _act_names, _counts)
+        _act_names, _counts, keyedin_ = prompt_for_name(session, column_obj=s.ActvtyRec.a_done, greeting=greeting)
+    """
+
+    collapse_prompt_2 = "... enter count of items at or below which will collapse to same activity >>> "
+    collapse_prompt_3 = "... enter name of collapsed activity name >>> "
+    collapse_stats = (0, 0)
+
     count_thresh = input(collapse_prompt_2)
     try:
         count_thresh = int(count_thresh)
     except Exception as err:
-        print("Threshold must be an integer!. Aborting collapse.")
+        print("... Threshold must be an integer!. Aborting collapse.")
     else:
         updated_actvty_name = input(collapse_prompt_3)
-        collapse_stats = bll.collapse_acts(session, _act_names, count_thresh, updated_actvty_name)
+        _act_names = [_a for _i, _a in enumerate(_act_names) if _counts[_i] <= count_thresh]
+        print(_act_names)
+        collapse_stats = bll.collapse_acts(session, act_list=_act_names, updated_actvty_name=updated_actvty_name)
+        collapse_prompt_3 = f" ... Proceed with {collapse_stats[0]} concatenations and {collapse_stats[1]} replacements for {updated_actvty_name} (y/[n])? >>> "
+        if input(collapse_prompt_3) == 'y':
+            session.commit()
+
+
+def prompt_for_name(session, column_obj=s.ActvtyRec.a_done, greeting='Enter name: >>>'):
+    """ prompts user to choose activity"""
+    keyedin_ = input(greeting)
+    while keyedin_ != '':
+        distinct_stats = dict()  # effectively clears previous results
+        results = session.query(column_obj).filter(column_obj.like('%' + keyedin_ + '%'))
+        for _result in results.distinct():
+            distinct_stats[_result[0]] = results.filter(column_obj == _result[0]).count()  # since distinct returns 1-item tuple : eg (queryresult, )
+        _names, _counts = list(distinct_stats.keys()), list(distinct_stats.values())
+        # print a nice pandas series frame :
+        print(pd.Series(_counts, index=_names).sort_values(ascending=False).head(SHOW_RESULTS_NO), "\n")
+        keyedin_ = input("Re-enter? " + greeting)
+    return _names, _counts, keyedin_
 
 
 def choose_activity(session, greeting='Enter activity >>> '):
     # enter some characters (eg4) -> send sql query (select where like '%cha%') to bl which sends back results
     # also asks if user wants to collapse many records
-    greeting = "Choose activity : please enter some letters for activity and hit enter >>> "  # override
-    collapse_prompt = "Collapse all items below certain count (y/[n]) >>> ?"
-    keyedin_ = input(greeting)
-    while keyedin_ != '':
-        similar_acts = session.query(s.ActvtyRec.a_done).filter(s.ActvtyRec.a_done.like('%' + keyedin_ + '%'))
-        distinct_stats = dict()
-        for _act in similar_acts.distinct():
-            distinct_stats[_act[0]] = similar_acts.filter(s.ActvtyRec.a_done == _act[0]).count()  # since distinct returns 1-item tuple : eg (queryresult, )
-        # distinct_stats_t = sorted(distinct_stats.items(), key=lambda t: t[1], reverse=True)
-        _act_names, _counts = list(distinct_stats.keys()), list(distinct_stats.values())
-        print(pd.Series(_counts, index=_act_names).sort_values(ascending=False).head(5), "\n")
-        keyedin_ = input("Re-enter? " + greeting)
-    if input(collapse_prompt).lower() == 'y':
-        start_collapse(session, _act_names)
-    # now use this as basis for myCompleter
-    readline.set_completer(MyCompleter(_obj_names).complete)
-    _obj_name = input("Add a(nother) {} from {} : >>  ".format(orm_class, _obj_names))
-    # return activity
 
+    # def prompt_for_activity():
+    #     """ prompts user to choose activity"""
+    #     keyedin_ = input(greeting)
+    #     while keyedin_ != '':
+    #         distinct_stats = dict()  # effectively clears previous results
+    #         similar_acts = session.query(s.ActvtyRec.a_done).filter(s.ActvtyRec.a_done.like('%' + keyedin_ + '%'))
+    #         for _act in similar_acts.distinct():
+    #             distinct_stats[_act[0]] = similar_acts.filter(s.ActvtyRec.a_done == _act[0]).count()  # since distinct returns 1-item tuple : eg (queryresult, )
+    #         _act_names, _counts = list(distinct_stats.keys()), list(distinct_stats.values())
+    #         # print a nice pandas series frame :
+    #         print(pd.Series(_counts, index=_act_names).sort_values(ascending=False).head(SHOW_RESULTS_NO), "\n")
+    #         keyedin_ = input("Re-enter? " + greeting)
+    #     return _act_names, _counts, keyedin_
 
-def test_input():
-    keyedin_ = 'workout'
-    # similar_stats = similar_act_names.distinct()
-    # create a readline object from these results
+    greeting = "... Choose activity : please enter some letters for activity and hit enter >>> "  # override
+    _name_choices, _counts, keyedin_ = prompt_for_name(session, column_obj=s.ActvtyRec.a_done, greeting=greeting)
+    # now use this as basis for myCompleter :
+    u.readline.set_completer(u.MyCompleter(_name_choices).complete)
+    _final_choice = input("Complete activity choice >>  ")
+    return _final_choice
 
 
 def handle_IE_exc(session, err, event_):
     # handles integrity error exception
     print("***** handle_IE_exc : IE encountered in recording event_")
     print(err)
-    pass
+    #  foreign key error : head category doesn't exist; therefore prompt to add:
     if 'foreign key' in str(err).lower():
-        pass
-        # addf = raw_input("%s isn't in the category table. Would you like to add it (Y/N)? " %ans)
-        # if addf == 'Y' :
-        #   headcat = raw_input("Please specify head category for %s :  " %ans)
-        #   c.execute('INSERT INTO {tn} (exp_cat, head_cat) VALUES (?,?);'.format(tn = 'categories'), (ans, headcat,))
+        proceed_ = input(f"... !! {event_.a_done} isn't in the category table. Would you like to add it ? ([y]/n >>> ")
+        # double check here that it isn't in the next level category table ?
+        if proceed_ != 'n':
+            greeting = f"... Enter activity category for {event_.a_done} >>> "
+            _name_choices, _counts, keyedin_ = prompt_for_name(session, column_obj=s.ActvtyCat.a_cat, greeting=greeting)
+            u.readline.set_completer(u.MyCompleter(_name_choices).complete)
+            _final_choice = input("... complete activity category choice >>  ")
+            _new_catgrzn = s.ActvtyCat(a_cat=_final_choice, a_done=event_.a_done)
+            session.add(_new_catgrzn)
+    try:
+        session.commit()
+    except Exception as err:
+        print(f"... ! Exception occured in trying to commit {event_.a_done} : {_final_choice} relationship")
+        print(err)
+    else:
+        print('... added...')
 
 
 def record_activity(session):
@@ -161,19 +166,26 @@ def record_activity(session):
     et = choose_time(greeting='Enter end time [now] (eg 22:39) >>> ')
     acty = choose_activity(session, greeting='Enter activity >>> ')
     event_ = s.ActvtyRec(day=d, startt=st, endt=et, a_done=acty)
-    try:
-        #add & commit
-        session.add(event_)
-        session.commit()
-    except (exc.IntegrityError, exc.OperationalError) as err:  # eg foreign key error
-        handle_IE_exc(session, err, event_)
-        session.rollback()
-    except Exception as e:
-        print("... !! Unspecified non-IntegrityError for feeding in row : %s" % r)
-        print(err)
-        session.rollback()
+    proceed_ = input(f"... Proceed to enter {event_} ([y]/n)? >> ")
+    if proceed_ != 'n':
+        while True:
+            try:
+                #add & commit
+                session.add(event_)
+                session.commit()
+            except (exc.IntegrityError, exc.OperationalError) as err:  # eg foreign key error
+                session.rollback()
+                handle_IE_exc(session, err, event_)
+            except Exception as e:
+                print("... !! Unspecified non-IntegrityError for feeding in row : %s" % r)
+                print(err)
+                session.rollback()
+                break
+            else:
+                print("... succesfully commited record. ")
+                break
     else:
-        print("... succesfully commited record. ")
+        print("... aborted.")
 
 
 class TaskMenu:
@@ -203,7 +215,6 @@ class TaskMenu:
                 else:  # connect to a session
                     if not db:
                         db_url = prompt_for_db()
-                    # session, _ = s.loadSession(db_url, FK_on=True)
                     dal = s.DataAccessLayer(db_url)
                     dal.connect()
                     dal.create_session()

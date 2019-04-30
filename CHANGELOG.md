@@ -5,24 +5,26 @@ changelog for dayplanner
 
 
 *CHANGES NEEDED*
- + sqlite3 does not support Time format. Problem is that Alembic implements Time as CREATE ... TIME() statement
++ refactor code so that dr_ui is implemented with classes
+    - rationale : since there s alot of rat-mazing, easier if have instance variables that get modified. allows code reuse.
+    - each task is a self contained Task, perhaps instantiated with functions from outside (eg parsedate, parsetime, etc)
+    - task implementation is under run() method (like in Java)
+
+
+****************************************************************************************************
+*DONE* 
+ 20190429:
+ - sqlite3 does not support Time format. Problem is that Alembic implements Time as CREATE ... TIME() statement
      Possible solutions: (Pro/Con)
          - use another dbms like mysql which does support this
          - use datetime instead of time stamp
          - change column type in SA to be String, which is then converted to time in python
          - same as above, but use SA s TypeDecorator
          - "", but use override compiler (DONE, but didn't solve loading data from sqlite)
-         - -> change timestamps so that they are 
-
-
-         
+         - -> change timestamps so that they are HH:MM:SS format
 
 
 
-
-
-****************************************************************************************************
-*DONE* 
 20190412:
 - migrated over data from old db to a new db "day_record.db". (seems you can't use Alembic to do this on an already)
     + created ORM declarative schema (
