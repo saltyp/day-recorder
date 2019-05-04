@@ -13,6 +13,12 @@ from sqlalchemy.orm import sessionmaker, relationship, backref
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.types import TIME
 
+# for trying to solve contextmanager
+from sqlalchemy import event
+# from sqlalchemy.engine import Engine
+# from sqlite3 import Connection as SQLite3Connection
+# from contextlib import contextmanager
+
 
 @compiles(TIME, "sqlite")
 def compile_time_sqlite(type_, compiler, **kw):
@@ -51,8 +57,12 @@ class DataAccessLayer:
     def connect(self):
         """ creates a session which can then be accessed as the attribute of the instance
         """
+        def _fk_pragma_on_connect(dbapi_con, con_record):  # added for sqlite FK dropping
+            dbapi_con.execute('pragma foreign_keys=ON')
+
         try:
             self.engine = create_engine(self.db_url, pool_pre_ping=True)
+            event.listen(self.engine, 'connect', _fk_pragma_on_connect)  # added for sqlite FK dropping
             Base.metadata.create_all(self.engine, checkfirst=True)
         except Exception as exc_:
             print("Error: (caught) : Exception encountered in trying to connnect to db! ")
@@ -60,10 +70,19 @@ class DataAccessLayer:
         else:
             self.Session = sessionmaker(bind=self.engine)
 
+    # @contextmanager
     def create_session(self):
         self.session = self.Session()
         if self.FK_on and self.is_sqlite:
             self.session.execute('PRAGMA foreign_keys=ON')
+
+    # method to try to fix dropping of SQLite FK after first addn
+    # @event.listens_for(Engine, "connect")
+    # def _set_sqlite_pragma(self,dbapi_connection, connection_record):
+    #     if isinstance(dbapi_connection, SQLite3Connection):
+    #         cursor = dbapi_connection.cursor()
+    #         cursor.execute("PRAGMA foreign_keys=ON;")
+    #         cursor.close()
 
 
 # === SCHEMA =======================================================================================
