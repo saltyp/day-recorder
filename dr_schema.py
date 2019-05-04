@@ -63,7 +63,7 @@ class DataAccessLayer:
     def create_session(self):
         self.session = self.Session()
         if self.FK_on and self.is_sqlite:
-            self.session.execute('pragma foreign_keys=on')
+            self.session.execute('PRAGMA foreign_keys=ON')
 
 
 # === SCHEMA =======================================================================================

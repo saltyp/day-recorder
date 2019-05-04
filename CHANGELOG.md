@@ -5,14 +5,18 @@ changelog for dayplanner
 
 
 *CHANGES NEEDED*
-+ refactor code so that dr_ui is implemented with classes
+Q: best implementation in using SA session ? Can I keep the session open for longer ? How about refreshing to see the recenty updated database?
+
+
+****************************************************************************************************
+*DONE* 
+20190501: refactor code so that dr_ui is implemented with classes
     - rationale : since there s alot of rat-mazing, easier if have instance variables that get modified. allows code reuse.
     - each task is a self contained Task, perhaps instantiated with functions from outside (eg parsedate, parsetime, etc)
     - task implementation is under run() method (like in Java)
 
 
-****************************************************************************************************
-*DONE* 
+
  20190429:
  - sqlite3 does not support Time format. Problem is that Alembic implements Time as CREATE ... TIME() statement
      Possible solutions: (Pro/Con)
