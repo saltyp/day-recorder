@@ -69,3 +69,20 @@ ie tackskiva garderob (table: dayrecord/completed) | garderobhack (table: tasks)
     task:             Yoga, Running, Skiing, Langdakning,  
     what:
 
+3. what about many-to-many
+
+eg 
+code decorators, day, hrs , a_id (2NF)
+code decorators (activity), learn python (project)
+code decorators, projectA (project)
+code classes, projectA
+projectA (project), CS projects (project type)
+learn python, learn CS (project, project type)
+learn CS, study (project type, project classification)
+stada badrum (activity) -> stada huset (project) -> husmor (project type) -> husmor (project classification)
+
+when filling-in :
+input : day, startt, endt, a_done (can query), comments, 
+prompt (input) : which project does input relate to ? printout previous 
+check : FK constraint that each project should relate to the activity table
+

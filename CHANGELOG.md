@@ -5,7 +5,40 @@ changelog for dayplanner
 
 
 *CHANGES NEEDED*
+DONE change schema
+UI : 
+    1. enter day, start, end, then...
+    2. *either* enter (project or) activity.
+     - either way, choose existing or create new one (project/activity)
+    3. give choice of supplying missing relationship ((activity done /) project done)
+    - either way, choose existing or create new one (activity / project)
+    4. try populating the *3* tables : act_rec, project_steps, projects
+    - sort out IE error if thrown (eg FK error on project_steps)
+
+Generally:
+? implement stack structure to deal with FK errors : recursive : 
+    def start():
+        record0 = prompt for newrecord
+        stack.append(record0)
+        add_records()
+    def handleFK():
+        record_highertable = record for missing FK error
+        stack.append(record_highertable)
+        add_records()
+    def add_records():
+        while stack not empty:
+            record_to_commit = stack.pop()
+            try:
+                commit(record_to_commit)
+            except Exception:
+                rollback
+                stack.append(record_to_commit)
+                handleFK(record_to_commit) (which tries adding_record_for_higherup_table()
+
+
 Q: best implementation in using SA session ? Can I keep the session open for longer ? How about refreshing to see the recenty updated database?
+
+
 
 
 ****************************************************************************************************

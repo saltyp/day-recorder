@@ -22,6 +22,7 @@ class Task:
 
     def __init__(self, session):
         self.session = session
+        self.entry_stack = u.Stack()  # an empty *stack* in which to put failed records
 
     def run(self):
         """ runs the given Task sub-class"""
@@ -72,45 +73,44 @@ class Task:
             _names, _counts = list(distinct_stats.keys()), list(distinct_stats.values())
             # print a nice pandas series frame :
             print(pd.Series(_counts, index=_names).sort_values(ascending=False).head(SHOW_RESULTS_NO), "\n")
-            keyedin_ = input("Re-enter? " + greeting)
+            keyedin_ = input("Re-enter? ")  # + greeting)
         return _names, _counts, keyedin_
 
-    def handle_IE_exc(self, err, event_):
+    def handle_IE_exc(self, err, record_):
         # handles integrity error exception
         # ?? perhaps make this a separate class with user-methods having this object as an attribute which can then get actioned?
         # advantages: allows definition of object
-        print("***** handle_IE_exc : IE encountered in recording event_")
-        print(err)
-        #  foreign key error : head category doesn't exist; therefore prompt to add:
+        print(".... ***** handle_IE_exc : IE encountered in recording record_")
+        # print("\t", err)
         if 'foreign key' in str(err).lower():
-            proceed_ = input(f"... !! {event_.a_done} isn't in the category table. Would you like to add it ? ([y]/n >>> ")
+            proceed_ = input(f"... !! {record_.a_done} isn't in the category table. Would you like to add it ? ([y]/n >>> ")
             # double check here that it isn't in the next level category table ?
             if proceed_ != 'n':
-                greeting = f"... Enter activity category for {event_.a_done} >>> "
+                greeting = f"... Enter activity category for {record_.a_done} >>> "
                 _name_choices, _counts, keyedin_ = self.prompt_for_name(column_obj=s.ActvtyCat.a_cat, greeting=greeting)
                 u.readline.set_completer(u.MyCompleter(_name_choices).complete)
                 _final_choice = input("... complete activity category choice >>  ")
-                _new_catgrzn = s.ActvtyCat(a_cat=_final_choice, a_done=event_.a_done)
+                _new_catgrzn = s.ActvtyCat(a_cat=_final_choice, a_done=record_.a_done)
                 self.session.add(_new_catgrzn)
             try:
                 self.session.commit()
             except Exception as err:
-                print(f"... ! Exception occured in trying to commit {event_.a_done} : {_final_choice} relationship")
+                print(f"... ! Exception occured in trying to commit {record_.a_done} : {_final_choice} relationship")
                 print(err)
             else:
                 print(f'... {_new_catgrzn} commited w/o exception ...')
         else:
             print("!! Non-FK error encountered in IE exception.")
 
-    def choose_activity(self, greeting='Enter activity >>> '):
+    def help_choose(self, greeting_var='activity', column_obj=s.ActvtyRec.a_done):
         # enter some characters (eg4) -> send sql query (select where like '%cha%') to bl which sends back results
         # also asks if user wants to collapse many records
 
-        greeting = "... Choose activity : please enter some letters for activity and hit enter >>> "  # override
-        _name_choices, _counts, keyedin_ = self.prompt_for_name(column_obj=s.ActvtyRec.a_done, greeting=greeting)
+        greeting = f"... Choose {greeting_var}: please enter some letters for {greeting_var} and hit enter >>> "  # override
+        _name_choices, _counts, keyedin_ = self.prompt_for_name(column_obj=column_obj, greeting=greeting)
         # now use this as basis for myCompleter :
         u.readline.set_completer(u.MyCompleter(_name_choices).complete)
-        _final_choice = input("Complete activity choice >>  ")
+        _final_choice = input(f"Complete {greeting_var} choice >>  ")
         return _final_choice
 
     def enter_comment(self, greeting='Enter comment ([default]) >>> '):
@@ -120,6 +120,31 @@ class Task:
         else:
             return keyedin_
 
+    def try_adding_record(self, record_):
+        """Exception handling around trying to add a record"""
+        proceed_ = input(f"... Proceed to enter {record_} ([y]/n)? >> ")
+        if proceed_ != 'n':
+            while True:
+                try:
+                    # add & commit
+                    self.session.add(record_)
+                    self.session.commit()
+                except (exc.IntegrityError, exc.OperationalError) as err:  # eg foreign key error
+                    self.session.rollback()
+                    self.handle_IE_exc(err, record_)
+                    if input(f"... Retry adding {record_} ? ([y]/n) ") == 'n':
+                        break
+                except Exception as e:
+                    print("... !! Unspecified non-IntegrityError for feeding in row : %s" % record_)
+                    print(e)
+                    self.session.rollback()
+                    break
+                else:
+                    print("... succesfully commited record. ")
+                    break
+        else:
+            print("... aborted.")
+
 
 class RecordActivity(Task):
     """ User gets to record an event : eg 20:00 to 22:00, coded dayplanner.
@@ -127,51 +152,73 @@ class RecordActivity(Task):
 
     def __init__(self, session):
         Task.__init__(self, session)
-        self.last_et = dt.datetime.now().time()
+        self.last_et = self.last_recordt
+
+    @property
+    def last_recordt(self):
+        lastt, = self.session.query(s.ActvtyRec.endt).order_by(s.ActvtyRec.a_id.desc()).first()
+        return lastt.replace(second=0, microsecond=0)
+
+    @property
+    def now(self):
+        return dt.datetime.now().time().replace(second=0, microsecond=0)
+
+    def add_punchin(self, event_, assoc_cls, ass_proxy):
+        """ adds a record in the associated (many-to-many) table that the event_ forms part of
+        Args:
+            event_ : the record which has already been added
+            assoc_cls : the class with which the event_ is related to , via a 2y table
+            ass_proxy : attribute name of event_ class for the assoc_cls
+        Usage :
+            eg self.add_punchin(event_, assoc_cls=s.Project, ass_proxy='project_names')
+        """
+
+        # for the event_, show what it is tied to for info purposes
+        firstlet = input("... associate done activity with project ?  ([proceed]/n) >>> ")
+        if firstlet == 'n':
+            return
+        # show current associated projects if any
+        poss_projects = self.session.query(s.Project).join(s.ProjectPunchin).join(s.ActvtyRec).filter(s.ActvtyRec.a_done == event_.a_done)
+        print(f"... already associated projects with '{event_.a_done} ': ", [_.project for _ in poss_projects])
+        # get choice
+        choice_str_ = self.help_choose(greeting_var='project', column_obj=s.Project.project)
+        # create a new record in 2y table
+        punchin = s.ProjectPunchin(a_id=event_.a_id, project=choice_str_)
+        self.try_adding_record(punchin)
+
+    def add_new_project(self, new_project):
+        """ adds a Project instance
+        Args:
+            new_project (str) : name of new project not in projects table
+        """
+
+        # prompt for 2nd field
+        proj_type_ki = self.help_choose(greeting_var='project_type', column_obj=s.Project.proj_type)
+        # try adding
+        proj = s.Project(project=new_project, proj_type=proj_type_ki)
+        self.try_adding_record(proj)
 
     def run(self):
         """
-        Record activity : allows entering some activity, & then returns matching entries in that db
-        Records time spent in activity, given start time and end Time
+        Record activity : allows entering some activity (day, start, end, what, comments),
+        & then returns matching entries in that db for that activity
+        Also prompts for entering many-to-many relationship tables
         """
         continue_adding = True
         while continue_adding:
             self.session.expire_all()
+            # print("\n")
             d = self.choose_date()
-            st = self.choose_time(greeting=f'\nEnter start time [last endtime] (eg 22:39) >>> ', default_time=self.last_et)
-            et = self.choose_time(greeting='Enter end time [now] (eg 22:39) >>> ', default_time=dt.datetime.now().time())
+            st = self.choose_time(greeting=f'Enter start time [last endtime] (eg {self.last_et}) >>> ', default_time=self.last_et)
+            et = self.choose_time(greeting=f'Enter end time [now] (eg {self.now}) >>> ', default_time=dt.datetime.now().time())
             self.last_et = et
-            acty = self.choose_activity()
+            acty = self.help_choose(greeting_var='activity', column_obj=s.ActvtyRec.a_done)
             comment = self.enter_comment()
             event_ = s.ActvtyRec(day=d, startt=st, endt=et, a_done=acty, comments=comment)
-
-            proceed_ = input(f"... Proceed to enter {event_} ([y]/n)? >> ")
-            if proceed_ != 'n':
-                while True:
-                    try:
-                        # add & commit
-                        self.session.add(event_)
-                        self.session.commit()
-                    except (exc.IntegrityError, exc.OperationalError) as err:  # eg foreign key error
-                        self.session.rollback()
-                        self.handle_IE_exc(err, event_)
-                        # self.session.expire(event_) #throws error : the event_ is no longer persistent
-                        # self.session.merge(event_)
-                        if input(f"... Retry adding {event_} ? ([y]/n) ") == 'n':
-                            break
-                    except Exception as e:
-                        print("... !! Unspecified non-IntegrityError for feeding in row : %s" % event_)
-                        print(e)
-                        self.session.rollback()
-                        break
-                    else:
-                        print("... succesfully commited record. ")
-                        break
-            else:
-                print("... aborted.")
+            self.try_adding_record(event_)
+            self.add_punchin(event_, assoc_cls=s.Project, ass_proxy='project_names')
             if input("... Continue adding event ? (y/[n])") != 'y':
                 continue_adding = False
-
             self.session.close()
 
 
