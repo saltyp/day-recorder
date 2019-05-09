@@ -21,7 +21,7 @@ Generally:
         record0 = prompt for newrecord
         stack.append(record0)
         add_records()
-    def handleFK():
+    def handleFK(): #implement as class : FKhandler(); fkh.handle()
         record_highertable = record for missing FK error
         stack.append(record_highertable)
         add_records()

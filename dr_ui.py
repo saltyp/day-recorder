@@ -12,6 +12,8 @@ import pandas as pd
 # ====== CONSTANTS =================================================================================
 DEFAULT_DB = 'day_record.db'
 SHOW_RESULTS_NO = 20
+# hack as I don't have time to figure out how to arbitrarily pull up table that has missing FK from a failing record with >1 FK constrained cols
+FK_RESOLUTION = {'project_steps': ('project', 's.Project', 'self.add_new_project')}  # mappping of sql table name to (failing_fkcolumn, Class, entry method)
 
 # ===================================================================================================
 
@@ -76,32 +78,6 @@ class Task:
             keyedin_ = input("Re-enter? ")  # + greeting)
         return _names, _counts, keyedin_
 
-    def handle_IE_exc(self, err, record_):
-        # handles integrity error exception
-        # ?? perhaps make this a separate class with user-methods having this object as an attribute which can then get actioned?
-        # advantages: allows definition of object
-        print(".... ***** handle_IE_exc : IE encountered in recording record_")
-        # print("\t", err)
-        if 'foreign key' in str(err).lower():
-            proceed_ = input(f"... !! {record_.a_done} isn't in the category table. Would you like to add it ? ([y]/n >>> ")
-            # double check here that it isn't in the next level category table ?
-            if proceed_ != 'n':
-                greeting = f"... Enter activity category for {record_.a_done} >>> "
-                _name_choices, _counts, keyedin_ = self.prompt_for_name(column_obj=s.ActvtyCat.a_cat, greeting=greeting)
-                u.readline.set_completer(u.MyCompleter(_name_choices).complete)
-                _final_choice = input("... complete activity category choice >>  ")
-                _new_catgrzn = s.ActvtyCat(a_cat=_final_choice, a_done=record_.a_done)
-                self.session.add(_new_catgrzn)
-            try:
-                self.session.commit()
-            except Exception as err:
-                print(f"... ! Exception occured in trying to commit {record_.a_done} : {_final_choice} relationship")
-                print(err)
-            else:
-                print(f'... {_new_catgrzn} commited w/o exception ...')
-        else:
-            print("!! Non-FK error encountered in IE exception.")
-
     def help_choose(self, greeting_var='activity', column_obj=s.ActvtyRec.a_done):
         # enter some characters (eg4) -> send sql query (select where like '%cha%') to bl which sends back results
         # also asks if user wants to collapse many records
@@ -120,30 +96,54 @@ class Task:
         else:
             return keyedin_
 
-    def try_adding_record(self, record_):
-        """Exception handling around trying to add a record"""
-        proceed_ = input(f"... Proceed to enter {record_} ([y]/n)? >> ")
-        if proceed_ != 'n':
-            while True:
-                try:
-                    # add & commit
-                    self.session.add(record_)
-                    self.session.commit()
-                except (exc.IntegrityError, exc.OperationalError) as err:  # eg foreign key error
-                    self.session.rollback()
-                    self.handle_IE_exc(err, record_)
-                    if input(f"... Retry adding {record_} ? ([y]/n) ") == 'n':
-                        break
-                except Exception as e:
-                    print("... !! Unspecified non-IntegrityError for feeding in row : %s" % record_)
-                    print(e)
-                    self.session.rollback()
-                    break
-                else:
-                    print("... succesfully commited record. ")
-                    break
+    def handle_IE_exc(self, err, record_, verbage=True):
+        # handles integrity error exception
+        # ?? perhaps make this a separate class with user-methods having this object as an attribute which can then get actioned?
+        # advantages: allows definition of object
+
+        if verbage:
+            print(f".... !! IE encountered in recording {record_}")
+        if 'foreign key' in str(err).lower():
+            self.handle_FKE(err, record_)  # which tries adding_record_for_higherup_table but doesn't try commiting it
         else:
-            print("... aborted.")
+            print("!! Non-FK error encountered in IE exception.")
+
+    def handle_FKE(self, err, record_, verbage=True):
+        """ when FKE detected, it adds record_for_the FK containing table to the stack
+        """
+        if verbage:
+            print(f".... handle_FKE : FK encountered in recording {record_}....")
+        # get info from record_ about which FK table is missing the FK that one of the attributes in the record_ is pointing to
+        failing_table = record_.__tablename__
+        fkcfailing_attr = FK_RESOLUTION[failing_table][0]
+        # get which method to implement to fill the fk table with the missing row :
+        method_str = FK_RESOLUTION[failing_table][2]
+        # fill the table in question (the calling method will create record, add to stack, & when exiting will tried to be added )
+        eval(method_str)(carrythru=getattr(record_, fkcfailing_attr))  # eg 'self.add_new_project'
+
+    def add_records(self):
+        while not self.entry_stack.isEmpty():
+            _record = self.entry_stack.pop()
+            proceed_ = input(f"... Proceed to enter {_record} ([y]/n)? >> ")
+            if proceed_ == 'n':
+                print("...aborting...")
+                break
+            try:
+                # add & commit
+                self.session.add(_record)
+                self.session.commit()
+            except (exc.IntegrityError, exc.OperationalError) as err:  # eg foreign key error
+                self.session.rollback()
+                self.entry_stack.push(_record)  # push it back onto stack
+                self.handle_IE_exc(err, _record)  # will pass off to  self.handle_FKE(err, _record)  # which tries adding_record_for_higherup_table but doesn't try commiting it
+            except Exception as e:
+                print(f"... !! unspecified non-IntegrityError for feeding in row : {_record}")
+                print(f"...error: {e}...")
+                self.session.rollback()
+                print("...aborting....")
+                break
+            else:
+                print("... succesfully commited record.... ")
 
 
 class RecordActivity(Task):
@@ -181,28 +181,34 @@ class RecordActivity(Task):
         poss_projects = self.session.query(s.Project).join(s.ProjectPunchin).join(s.ActvtyRec).filter(s.ActvtyRec.a_done == event_.a_done)
         print(f"... already associated projects with '{event_.a_done} ': ", [_.project for _ in poss_projects])
         # get choice
-        choice_str_ = self.help_choose(greeting_var='project', column_obj=s.Project.project)
+        choice_str_ = self.help_choose(greeting_var='associated project', column_obj=s.Project.project)
         # create a new record in 2y table
-        punchin = s.ProjectPunchin(a_id=event_.a_id, project=choice_str_)
-        self.try_adding_record(punchin)
+        punchin_ = s.ProjectPunchin(a_id=event_.a_id, project=choice_str_)
+        # self.try_adding_record(punchin)
+        self.entry_stack.push(punchin_)
+        self.add_records()
 
-    def add_new_project(self, new_project):
+    def add_new_project(self, carrythru):
         """ adds a Project instance
         Args:
-            new_project (str) : name of new project not in projects table
+            carrythru (str) : name of new project not in projects table
         """
-
         # prompt for 2nd field
         proj_type_ki = self.help_choose(greeting_var='project_type', column_obj=s.Project.proj_type)
         # try adding
-        proj = s.Project(project=new_project, proj_type=proj_type_ki)
-        self.try_adding_record(proj)
+        proj_ = s.Project(project=carrythru, proj_type=proj_type_ki)
+        # self.try_adding_record(proj)
+        self.entry_stack.push(proj_)
+        self.add_records()
 
     def run(self):
         """
         Record activity : allows entering some activity (day, start, end, what, comments),
         & then returns matching entries in that db for that activity
         Also prompts for entering many-to-many relationship tables
+        Implementation: 
+        uses a stack of records to enter, so that if one fails (eg FK error), it gets rolledback but pushed back on stack; 
+        alternatively, if succeeds, it stays off stack & next one on stack is attempted to be committed.
         """
         continue_adding = True
         while continue_adding:
@@ -215,7 +221,10 @@ class RecordActivity(Task):
             acty = self.help_choose(greeting_var='activity', column_obj=s.ActvtyRec.a_done)
             comment = self.enter_comment()
             event_ = s.ActvtyRec(day=d, startt=st, endt=et, a_done=acty, comments=comment)
-            self.try_adding_record(event_)
+            # self.try_adding_record(event_)
+            self.entry_stack.push(event_)
+            self.add_records()
+            # add entry in mtm association table
             self.add_punchin(event_, assoc_cls=s.Project, ass_proxy='project_names')
             if input("... Continue adding event ? (y/[n])") != 'y':
                 continue_adding = False
