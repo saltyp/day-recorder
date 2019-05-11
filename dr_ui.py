@@ -1,3 +1,7 @@
+""" Application level layer for the dayrecorder layered application
+TODO: make a separate UI layer which handles prints and userinputs , agnostic about how that is performed (ie agnostic whether terminal, gui, etc.)
+"""
+
 from dateutil.parser import parse
 import datetime as dt
 
@@ -66,8 +70,14 @@ class Task:
 
     def prompt_for_name(self, column_obj, greeting='Enter name: >>>'):
         """ prompts user to choose activity"""
-        keyedin_ = input(greeting)
-        while keyedin_ != '':
+        _names = list()
+        _counts = list()
+        keyedin_ = None
+        for i in range(2):
+            entered_ = input(greeting)
+            if entered_ == '':
+                break
+            keyedin_ = entered_
             distinct_stats = dict()  # effectively clears previous results
             results = self.session.query(column_obj).filter(column_obj.like('%' + keyedin_ + '%'))
             for _result in results.distinct():
@@ -75,7 +85,7 @@ class Task:
             _names, _counts = list(distinct_stats.keys()), list(distinct_stats.values())
             # print a nice pandas series frame :
             print(pd.Series(_counts, index=_names).sort_values(ascending=False).head(SHOW_RESULTS_NO), "\n")
-            keyedin_ = input("Re-enter? ")  # + greeting)
+            greeting = "Renter ? "
         return _names, _counts, keyedin_
 
     def help_choose(self, greeting_var='activity', column_obj=s.ActvtyRec.a_done):
@@ -85,6 +95,7 @@ class Task:
         greeting = f"... Choose {greeting_var}: please enter some letters for {greeting_var} and hit enter >>> "  # override
         _name_choices, _counts, keyedin_ = self.prompt_for_name(column_obj=column_obj, greeting=greeting)
         # now use this as basis for myCompleter :
+        _name_choices.append(keyedin_)
         u.readline.set_completer(u.MyCompleter(_name_choices).complete)
         _final_choice = input(f"Complete {greeting_var} choice >>  ")
         return _final_choice

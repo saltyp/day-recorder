@@ -5,35 +5,7 @@ changelog for dayplanner
 
 
 *CHANGES NEEDED*
-DONE change schema
-UI : 
-    1. enter day, start, end, then...
-    2. *either* enter (project or) activity.
-     - either way, choose existing or create new one (project/activity)
-    3. give choice of supplying missing relationship ((activity done /) project done)
-    - either way, choose existing or create new one (activity / project)
-    4. try populating the *3* tables : act_rec, project_steps, projects
-    - sort out IE error if thrown (eg FK error on project_steps)
 
-Generally:
-? implement stack structure to deal with FK errors : recursive : 
-    def start():
-        record0 = prompt for newrecord
-        stack.append(record0)
-        add_records()
-    def handleFK(): #implement as class : FKhandler(); fkh.handle()
-        record_highertable = record for missing FK error
-        stack.append(record_highertable)
-        add_records()
-    def add_records():
-        while stack not empty:
-            record_to_commit = stack.pop()
-            try:
-                commit(record_to_commit)
-            except Exception:
-                rollback
-                stack.append(record_to_commit)
-                handleFK(record_to_commit) (which tries adding_record_for_higherup_table()
 
 
 Q: best implementation in using SA session ? Can I keep the session open for longer ? How about refreshing to see the recenty updated database?
@@ -43,6 +15,29 @@ Q: best implementation in using SA session ? Can I keep the session open for lon
 
 ****************************************************************************************************
 *DONE* 
+20190509:
+    Problem with exception handling - eg FK constraint. Wnat to be able to keep failing until you get to table that doesn't have a FK fail, 
+    at which point you fill it and then fill all the other records that are daisy chained. 
+    Soln: implement stack structure to deal with FK errors : recursive : 
+        def start():
+            record0 = prompt for newrecord
+            stack.append(record0)
+            add_records()
+        def handleFK(): #implement as class : FKhandler(); fkh.handle()
+            record_highertable = record for missing FK error
+            stack.append(record_highertable)
+            add_records()
+        def add_records():
+            while stack not empty:
+                record_to_commit = stack.pop()
+                try:
+                    commit(record_to_commit)
+                except Exception:
+                    rollback
+                    stack.append(record_to_commit)
+                    handleFK(record_to_commit) (which tries adding_record_for_higherup_table()
+
+20190507: DONE change schema
 20190504: Problem with sqlite3 that pragma FK on was only "active" for 1 commit, and then reverting to off. 
             +soln : adding event listener to connection (see https://stackoverflow.com/questions/2614984/sqlite-sqlalchemy-how-to-enforce-foreign-keys)
 
@@ -81,3 +76,12 @@ ie tackskiva garderob (table: completed == dayrecord) | garderobhack (table: tas
 
 
 
+*NEVER MIND*
+UI : 
+    1. enter day, start, end, then...
+    2. *either* enter (project or) activity.
+     - either way, choose existing or create new one (project/activity)
+    3. give choice of supplying missing relationship ((activity done /) project done)
+    - either way, choose existing or create new one (activity / project)
+    4. try populating the *3* tables : act_rec, project_steps, projects
+    - sort out IE error if thrown (eg FK error on project_steps)
