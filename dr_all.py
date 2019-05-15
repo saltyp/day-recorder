@@ -12,10 +12,13 @@ import dr_bll as bll
 from sqlalchemy import exc  # for exceptions
 import pandas as pd
 
+from dr_uil import UIO
+
 
 # ====== CONSTANTS =================================================================================
 DEFAULT_DB = 'day_record.db'
 SHOW_RESULTS_NO = 20
+MAX_REPROMPTS = 5  # how many times to allow reentering a prompt
 # hack as I don't have time to figure out how to arbitrarily pull up table that has missing FK from a failing record with >1 FK constrained cols
 FK_RESOLUTION = {'project_steps': ('project', 's.Project', 'self.add_new_project')}  # mappping of sql table name to (failing_fkcolumn, Class, entry method)
 
@@ -28,7 +31,9 @@ class Task:
 
     def __init__(self, session):
         self.session = session
-        self.entry_stack = u.Stack()  # an empty *stack* in which to put failed records
+        self.entry_stack = u.Stack()  # an empty *stack* in which to put records to be processed (eg incl failed ones that are back on stack awaiting processing)
+        self.num_onto_stack = 0  # num items that landed on the stack
+        self.num_off_stack = 0  # num items that came off of stack
 
     def run(self):
         """ runs the given Task sub-class"""
@@ -69,11 +74,13 @@ class Task:
         return parse_time(t1, default_time)
 
     def prompt_for_name(self, column_obj, greeting='Enter name: >>>'):
-        """ prompts user to choose activity"""
+        """ prompts user to choose activity. shows a nice pandas frame with results before returning 
+        Returns:
+            _names (list of str), _counts (list of int), keyedin_ (str) : names and count of names that match substring keyed_in"""
         _names = list()
         _counts = list()
         keyedin_ = None
-        for i in range(2):
+        for i in range(MAX_REPROMPTS):
             entered_ = input(greeting)
             if entered_ == '':
                 break
@@ -89,8 +96,9 @@ class Task:
         return _names, _counts, keyedin_
 
     def help_choose(self, greeting_var='activity', column_obj=s.ActvtyRec.a_done):
-        # enter some characters (eg4) -> send sql query (select where like '%cha%') to bl which sends back results
-        # also asks if user wants to collapse many records
+        # helps user choose a column object value,
+        # by prompting for a substring , showing results like that substring, & then having user make a final choice
+        # Returns: _final_choice (str)
 
         greeting = f"... Choose {greeting_var}: please enter some letters for {greeting_var} and hit enter >>> "  # override
         _name_choices, _counts, keyedin_ = self.prompt_for_name(column_obj=column_obj, greeting=greeting)
@@ -132,13 +140,17 @@ class Task:
         # fill the table in question (the calling method will create record, add to stack, & when exiting will tried to be added )
         eval(method_str)(carrythru=getattr(record_, fkcfailing_attr))  # eg 'self.add_new_project'
 
-    def add_records(self):
+    def add_records(self, carefully=True):
+        """
+        attempts to commit self.entry_stack to database using the stack to handle IE errors or aborting if not IE error
+        """
         while not self.entry_stack.isEmpty():
             _record = self.entry_stack.pop()
-            proceed_ = input(f"... Proceed to enter {_record} ([y]/n)? >> ")
-            if proceed_ == 'n':
-                print("...aborting...")
-                break
+            if carefully:
+                proceed_ = input(f"... Proceed to enter {_record} ([y]/n)? >> ")
+                if proceed_ == 'n':
+                    print("...aborting...")
+                    break
             try:
                 # add & commit
                 self.session.add(_record)
@@ -146,6 +158,7 @@ class Task:
             except (exc.IntegrityError, exc.OperationalError) as err:  # eg foreign key error
                 self.session.rollback()
                 self.entry_stack.push(_record)  # push it back onto stack
+                self.num_onto_stack += 1
                 self.handle_IE_exc(err, _record)  # will pass off to  self.handle_FKE(err, _record)  # which tries adding_record_for_higherup_table but doesn't try commiting it
             except Exception as e:
                 print(f"... !! unspecified non-IntegrityError for feeding in row : {_record}")
@@ -154,7 +167,21 @@ class Task:
                 print("...aborting....")
                 break
             else:
-                print("... succesfully commited record.... ")
+                self.num_off_stack += 1
+                print(f"... succesfully commited record {self.num_off_stack}.... ")
+
+    def add_new_project(self, carrythru):
+        """ adds a Project instance
+        Args:
+            carrythru (str) : name of new project not in projects table
+        """
+        # prompt for 2nd field
+        proj_type_ki = self.help_choose(greeting_var='project_type', column_obj=s.Project.proj_type)
+        # try adding
+        proj_ = s.Project(project=carrythru, proj_type=proj_type_ki)
+        # self.try_adding_record(proj)
+        self.entry_stack.push(proj_)
+        self.add_records()
 
 
 class RecordActivity(Task):
@@ -174,7 +201,7 @@ class RecordActivity(Task):
     def now(self):
         return dt.datetime.now().time().replace(second=0, microsecond=0)
 
-    def add_punchin(self, event_, assoc_cls, ass_proxy):
+    def add_punchin(self, event_):  # , assoc_cls, ass_proxy):
         """ adds a record in the associated (many-to-many) table that the event_ forms part of
         Args:
             event_ : the record which has already been added
@@ -195,21 +222,7 @@ class RecordActivity(Task):
         choice_str_ = self.help_choose(greeting_var='associated project', column_obj=s.Project.project)
         # create a new record in 2y table
         punchin_ = s.ProjectPunchin(a_id=event_.a_id, project=choice_str_)
-        # self.try_adding_record(punchin)
         self.entry_stack.push(punchin_)
-        self.add_records()
-
-    def add_new_project(self, carrythru):
-        """ adds a Project instance
-        Args:
-            carrythru (str) : name of new project not in projects table
-        """
-        # prompt for 2nd field
-        proj_type_ki = self.help_choose(greeting_var='project_type', column_obj=s.Project.proj_type)
-        # try adding
-        proj_ = s.Project(project=carrythru, proj_type=proj_type_ki)
-        # self.try_adding_record(proj)
-        self.entry_stack.push(proj_)
         self.add_records()
 
     def run(self):
@@ -236,17 +249,17 @@ class RecordActivity(Task):
             self.entry_stack.push(event_)
             self.add_records()
             # add entry in mtm association table
-            self.add_punchin(event_, assoc_cls=s.Project, ass_proxy='project_names')
+            self.add_punchin(event_)  # , assoc_cls=s.Project, ass_proxy='project_names')
             if input("... Continue adding event ? (y/[n])") != 'y':
                 continue_adding = False
             self.session.close()
 
 
-class CollapseActivity(Task):
+class CleanUp(Task):
     def __init__(self, session):
         Task.__init__(self, session)
 
-    def run(self, _act_names, _counts):
+    def collapse_activities(self, _act_names, _counts):
         """give option to collapse all activities below certain counts to the same activity,
         moving over activity name to comments
 
@@ -278,22 +291,79 @@ class CollapseActivity(Task):
                 session.commit()
         session.close()
 
+    def choose_n_collapse(self):
+        """
+        """
+        # choose activities that are like string
+        _names, _counts, keyedin_ = self.prompt_for_name(column_obj=s.ActvtyRec.a_done, greeting='Enter substring of activity to collapse: >>>')
+        self.collapse_activities(_names, _counts)
+
+    def bulk_punchin(self):
+        _names, _counts, keyedin_ = self.prompt_for_name(column_obj=s.ActvtyRec.a_done, greeting='Enter substring of ACTIVITY to BULK punchin with: >>>')
+        # show if any of these events have associated projects
+        events = [e for e in self.session.query(s.ActvtyRec).filter(s.ActvtyRec.a_done.in_(_names))]
+        assoc_projects = list(set([p.project for pl in [e.punchins for e in events if e.punchins] for p in pl]))  # current punchins (if any)
+        # choose associated project
+        print(f"Associated projects which some of these activities are already punched in to : ", assoc_projects)
+        bulk_project_n = self.help_choose(greeting_var='project', column_obj=s.Project.project)
+
+        # IMPLEMENTN 1 : fill stack sequentially :
+        while events:
+            _ev = events.pop()
+            if _ev.punchins:  # either adjust an existing punchin ... ACTUALLY, these need to be deleted, and then readded
+                for _pi in _ev.punchins:
+                    self.session.delete(_pi)
+            self.session.commit()
+            _punchin = s.ProjectPunchin(a_id=_ev.a_id, project=bulk_project_n)
+            self.entry_stack.push(_punchin)
+            self.add_records()
+        # self.session.close()
+
+        # IMPLEMENTN 2 : fill stack completely *with new punchins* (amendments are inherent in session), then add records
+        #  OBS : seems to drop some
+        # self.session.expire_all()
+        # for _ev in events:
+        #     _ev = events.pop()
+        #     if _ev.punchins:  # either adjust an existing punchin ...
+        #         for _pi in _ev.punchins:
+        #             _pi.project = bulk_project_n
+        #     else:  # ... or create one if one does not exist
+        #         _punchin = s.ProjectPunchin(a_id=_ev.a_id, project=bulk_project_n)
+        #         self.entry_stack.push(_punchin)
+        # print(f"... {self.entry_stack.num_onto} onto commit stack ...")
+        # self.add_records()
+        # print(f"... {self.entry_stack.num_off} off of commit stack ...")
+        # self.session.close()
+
+    def run(self):
+        # TODO : menu to choose instead of hard-keying it in here
+        main_choices = ["Choose and collapse multiple events to 1 event", "Bulk punchin of multiple events to 1 associated project"]
+        main_methods = [self.choose_n_collapse, self.bulk_punchin]
+        tasks = TaskMenu(main_choices, main_methods, session=self.session)
+        tasks.user_choose_method_run()
+
+        # self.choose_n_collapse()
+        # self.bulk_punchin()
+        # print("num succesful commitments : ", self.num_off_stack)
+
 
 class TaskMenu:
-    # class variables
+    # Class variables
     std_prompt = "\nPlease choose the integer corresponding to task to perform (or Enter to exit): >> "
     std_farewell = "Bye-bye!"
+    # the user interface :
+    uio = UIO()
 
-    def __init__(self, task_choices, task_procedures):
+    def __init__(self, task_choices, task_procedures, session=None, db_url=None):
         self.task_choices = task_choices  # string of task explanations
         self.task_procedures = task_procedures  # functions corresponding to above
-        self.session = None
-        self.db_url = None
+        self.session = session
+        self.db_url = db_url
 
     @staticmethod
     def prompt_for_db():
         # assumes sqlite
-        subchoice = input("... Please specify db to use [db hardkeyed] >> ")
+        subchoice = TaskMenu.uio.readin("... Please specify db to use [db hardkeyed] >> ")
         if subchoice == '':
             db = DEFAULT_DB  # ':memory:'
         else:
@@ -311,12 +381,12 @@ class TaskMenu:
             dal.create_session()
             self.session = dal.session
 
-    def user_choose(self, session=None, welcome_str=std_prompt, farewell_str=std_farewell):
-        """prompt user to choose, implement choice & then begin again """
+    def user_choose_cls_run(self, session=None, welcome_str=std_prompt, farewell_str=std_farewell):
+        """prompt user to choose, implement choice of Class & then begin Class.run() & then repeat """
         if session is not None:  # update
             self.session = session
         while True:
-            print("\nWhat would you like to do ? (Enter to exit)")
+            TaskMenu.uio.inform("\nWhat would you like to do ? (Enter to exit)")
             for i, t in enumerate(self.task_choices):
                 print("{}. {}".format(i + 1, t))
             choice = input(welcome_str)
@@ -327,13 +397,29 @@ class TaskMenu:
                 choice = int(choice)
                 chosen_task = self.task_procedures[choice - 1](self.session)
                 chosen_task.run()
-            print("\n")
-        print(farewell_str)
+            TaskMenu.uio.inform("\n")
+        TaskMenu.uio.inform(farewell_str)
+
+    def user_choose_method_run(self, welcome_str=std_prompt, farewell_str=std_farewell):
+        """for running methods within a class"""
+        while True:
+            TaskMenu.uio.inform("\nWhat would you like to do ? (Enter to exit)")
+            for i, t in enumerate(self.task_choices):
+                print("{}. {}".format(i + 1, t))
+            choice = input(welcome_str)
+            if choice == '':
+                break
+            else:
+                self.refresh_session()
+                choice = int(choice)
+                self.task_procedures[choice - 1]()
+            TaskMenu.uio.inform("\n")
+        TaskMenu.uio.inform(farewell_str)
 
 
 if __name__ == '__main__':
     main_choices = ["Record activity", "Collapse activity"]
-    main_methods = [RecordActivity, CollapseActivity]
+    main_methods = [RecordActivity, CleanUp]
 
     main_task = TaskMenu(main_choices, main_methods)
-    main_task.user_choose()
+    main_task.user_choose_cls_run()

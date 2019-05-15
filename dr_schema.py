@@ -38,7 +38,6 @@ Base = declarative_base()
 # ========================================================================================
 
 
-
 class DataAccessLayer:
     """
     instead of using loadSession stand-alone function that returns session, engine; use this
@@ -102,13 +101,14 @@ class ActvtyRec(Base):  # activity record
     a_done = Column(String(40), index=True)  # many-to-one #ForeignKey('act_cats.a_done'),
     comments = Column(String(50), default='NFI')
 
-    projects = relationship('Project', secondary='project_steps', backref='project_parts')  # many to many : each a_done (eg screw in a nail) can be related
+    # many to many : each a_done (eg screw in a nail) can be related; returns [] if empty
+    punchins = relationship('Project', secondary='project_steps', backref='project_punchins')
 
     __tableargs__ = (UniqueConstraint(day, startt, name='uniq_startt'),
                      UniqueConstraint(day, endt, name='uniq_endt'),
                      )
 
-    project_names = association_proxy('projects', 'project')  # works, since 2y table has a_id & 'project'
+    project_names = association_proxy('punchins', 'project')  # works, since 2y table has a_id & 'project'
 
     def __init__(self, day=dt.datetime.now().date(), startt=dt.datetime.now().time(),
                  endt=dt.datetime.now().time(), a_done=None, comments=None):
@@ -117,6 +117,17 @@ class ActvtyRec(Base):  # activity record
         self.endt = endt.replace(second=0, microsecond=0)
         self.a_done = a_done
         self.comments = comments
+
+    @property
+    def time_spent(self):
+        """ Returns: a timedelta object representing duration of event
+        """
+        st = dt.datetime.combine(self.day, self.startt)
+        en = dt.datetime.combine(self.day, self.endt)
+        td = en - st
+        if td.days < 0:  # time goes to next day
+            td = dt.timedelta(days=0, seconds=td.seconds, microseconds=td.microseconds)
+        return td
 
     def __repr__(self):
         return "<activity record ('%s','%s','%s','%s','%s')>" % (self.day, self.startt, self.endt, self.a_done, self.comments)
@@ -130,6 +141,9 @@ class ProjectPunchin(Base):
     a_id = Column(String(40), ForeignKey('act_recs.a_id'))
     project = Column(String(40), ForeignKey('projects.project'))
 
+    def __repr__(self):
+        return "<punchin ('%s','%s','%s')>" % (self.r_id, self.a_id, self.project)
+
     # @validates('project')
     # def validate_projectpunchin(self, key, projectname):
     #     if Project.query.filter(Project.project == projectname).first() is None:
@@ -142,14 +156,24 @@ class Project(Base):  # a project category
     project = Column(String(40), primary_key=True)
     proj_type = Column(String(40))
 
-    project_units = association_proxy('project_parts', 'a_done')  # unsure that this will work as the 2y table has the primary kdy a_id, not a_done!
+    project_units = association_proxy('project_punchins', 'a_done')  # unsure that this will work as the 2y table has the primary kdy a_id, not a_done!
 
     def __init__(self, project=None, proj_type=None):
         self.project = project
         self.proj_type = proj_type
+
+    def __repr__(self):
+        return "<Project ('%s','%s')>" % (self.project, self.proj_type)
 
 
 # ======== STARTERS ================================================================================
 
 
 dal = DataAccessLayer()  # starting instance can be used by others (needs to have attributes modified)
+
+if __name__ == '__main__':
+    # mostly for test purposes, start a session :
+    dal = DataAccessLayer('sqlite:///day_record.db')
+    dal.connect()
+    dal.create_session()
+    session = dal.session
