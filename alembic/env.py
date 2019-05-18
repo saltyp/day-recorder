@@ -51,7 +51,8 @@ def run_migrations_offline():
     url = config.get_main_option("sqlalchemy.url")
     context.configure(
         url=url, target_metadata=target_metadata, literal_binds=True,
-        compare_type=True  # to detect changes in type
+        compare_type=True,  # to detect changes in type
+        render_as_batch=True #to deal with sqlite lack of alter support : allows batch creation of modified table
     )
 
     with context.begin_transaction():
@@ -74,7 +75,8 @@ def run_migrations_online():
     with connectable.connect() as connection:
         context.configure(
             connection=connection, target_metadata=target_metadata,
-            compare_type=True  # to detect changes in type
+            compare_type=True,  # to detect changes in type
+            render_as_batch=True #to deal with sqlite lack of alter support : allows batch creation of modified table
         )
 
         with context.begin_transaction():

@@ -3,7 +3,7 @@
 
 from sqlalchemy import create_engine
 from sqlalchemy import Column, Integer, String, Date  # Text, Time
-from sqlalchemy import ForeignKey, UniqueConstraint  # ,PrimaryKeyConstraint, CheckConstraint, ForeignKeyConstraint, Index
+from sqlalchemy import ForeignKey, UniqueConstraint, ForeignKeyConstraint  # ,PrimaryKeyConstraint, CheckConstraint, ForeignKeyConstraint, Index
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship  # , backref
 from sqlalchemy.ext.associationproxy import association_proxy  # to more easily work with 2y relationships (many-many)
@@ -156,6 +156,10 @@ class Project(Base):  # a project category
     project = Column(String(40), primary_key=True)
     proj_type = Column(String(40))
 
+    __table_args__ = (ForeignKeyConstraint(['proj_type'], ['categorizations.proj_type'],
+                                           name='fk_projects_categorizations',
+                                           onupdate='CASCADE', ondelete='CASCADE'),)
+
     project_units = association_proxy('project_punchins', 'a_done')  # unsure that this will work as the 2y table has the primary kdy a_id, not a_done!
 
     def __init__(self, project=None, proj_type=None):
@@ -165,12 +169,13 @@ class Project(Base):  # a project category
     def __repr__(self):
         return "<Project ('%s','%s')>" % (self.project, self.proj_type)
 
+
 class Categorization(Base):  # a project category
     __tablename__ = 'categorizations'
-    
-    proj_type = Column(String(40), primary_key = True)
+
+    proj_type = Column(String(40), primary_key=True)
     timecategory = Column(String(40), ForeignKey('categories.category'))
-    
+
     def __init__(self, proj_type=None, category=None):
         self.proj_type = proj_type
         self.category = category
@@ -178,10 +183,11 @@ class Categorization(Base):  # a project category
     def __repr__(self):
         return "<Categorization ('%s','%s')>" % (self.project, self.proj_type)
 
+
 class Category(Base):
     """ Category to naturally impose restricted top-level categories """
     __tablename__ = 'categories'
-    category =  Column(String(40), primary_key = True)
+    category = Column(String(40), primary_key=True)
 
 # ======== STARTERS ================================================================================
 
