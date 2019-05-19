@@ -20,7 +20,11 @@ DEFAULT_DB = 'day_record.db'
 SHOW_RESULTS_NO = 20
 MAX_REPROMPTS = 5  # how many times to allow reentering a prompt
 # hack as I don't have time to figure out how to arbitrarily pull up table that has missing FK from a failing record with >1 FK constrained cols
-FK_RESOLUTION = {'project_steps': ('project', 's.Project', 'self.add_new_project')}  # mappping of sql table name to (failing_fkcolumn, Class, entry method)
+# mappping of sql table name to (failing_fkcolumn, Class, entry method) :
+FK_RESOLUTION = {'project_steps': ('project', 's.Project', 'self.add_new_project'),
+                 'projects': ('proj_type', 's.Categorization', 'self.add_new_categorization'),
+                 'categorizations': ('category', 's.Category', 'self.add_new_category'), }
+DEFAULT_FK_CHAIN = [(s.Category, 'category'), (s.Categorization, 'proj_type'), (s.Project, 'project'), (s.ProjectPunchin, 'a_id')]
 
 # ===================================================================================================
 
@@ -73,7 +77,7 @@ class Task:
         t1 = input(greeting)
         return parse_time(t1, default_time)
 
-    def prompt_for_name(self, column_obj, greeting='Enter name: >>>'):
+    def prompt_for_name(self, column_obj, greeting='Enter value: (? to show current list) >>>'):
         """ prompts user to choose activity. shows a nice pandas frame with results before returning 
         Returns:
             _names (list of str), _counts (list of int), keyedin_ (str) : names and count of names that match substring keyed_in"""
@@ -81,9 +85,13 @@ class Task:
         _counts = list()
         keyedin_ = None
         for i in range(MAX_REPROMPTS):
-            entered_ = input(greeting)
+            entered_ = input(greeting + "(?)")
             if entered_ == '':
                 break
+            if entered_ == '?':
+                # show all current categories
+                all_attrs = [val[0] for val in self.session.query(column_obj).distinct()[:SHOW_RESULTS_NO]]
+                print(all_attrs)
             keyedin_ = entered_
             distinct_stats = dict()  # effectively clears previous results
             results = self.session.query(column_obj).filter(column_obj.like('%' + keyedin_ + '%'))
@@ -183,6 +191,77 @@ class Task:
         self.entry_stack.push(proj_)
         self.add_records()
 
+    def add_new_categorization(self, carrythru):
+        """ adds a Project instance
+        Args:
+            carrythru (str) : name of new proj_type not in categorization table
+        """
+        # prompt for 2nd field
+        categorization_ki = self.help_choose(greeting_var='categorization', column_obj=s.Categorization.category)
+        # try adding
+        cat_ = s.Categorization(proj_type=carrythru, tcategory=categorization_ki)
+        # self.try_adding_record(proj)
+        self.entry_stack.push(cat_)
+        self.add_records()
+
+    def add_new_category(self, carrythru):
+        """ adds a Category instance
+        Args:
+            carrythru (str) : name of new proj_type not in categorization table
+        """
+        # prompt for 2nd field
+        category_ki = self.help_choose(greeting_var='category', column_obj=s.Category.category)
+        # try adding
+        cat_ = s.Category(proj_type=carrythru, category=category_ki)
+        # self.try_adding_record(proj)
+        self.entry_stack.push(cat_)
+        self.add_records()
+
+    def choose_from_list(self, myClass, column_, filterdict):
+
+        query = self.session.query(myClass)
+        if filterdict:
+            for attr, value in filterdict.items():
+                query = query.filter(getattr(myClass, attr) == value)
+        choices = [getattr(_r, column_) for _r in query]
+        print(f"...choices for {myClass.__name__} with filter {filterdict}:{choices}...")
+        u.readline.set_completer(u.MyCompleter(choices).complete)
+        choice = input(f"Choose from the following list of choices or enter new one >>  ")
+        is_new = choice not in choices
+        return choice, is_new
+
+    def add_all_seq(self, colobj_l=DEFAULT_FK_CHAIN, follow_thru=None):
+        """ instead of adding records bottom-up in which case FK error may occur, add records here going from most general down
+        Args:
+            colobj_l (list of column attributes) : columns (eg s.Project.proj_type) which are placed in order of FK parents 
+                            colobj_l = [(s.ProjectPunchin, a_id), (s.Project, project), (s.Categorization, proj_type), (s.Category, category)]
+            follow_thru (generic type ) : value of the last attribute in the list (eg a_id)
+        ****Assumes*** : 
+            that column names are same for FKs : ie if col1 of object1 has a FK to col0 of class0, hten col1.__name__ == col2.__name__
+        TODO: any way to only have a portion of categorization done depending on activity
+
+        """
+
+        filterdict = None
+        prev_attr = None
+        prev_val = None
+        for i, (table_class, col) in enumerate(colobj_l):  # add a row for each table
+            if follow_thru is not None and col == colobj_l[-1][1]:  # if colobj is last one
+                attr_ki = follow_thru
+            else:
+                attr_ki, is_new = self.choose_from_list(table_class, column_=col, filterdict=filterdict)
+            if is_new:
+                _row = table_class()
+                setattr(_row, col, attr_ki)
+                if prev_attr is not None:
+                    setattr(_row, prev_attr, prev_val)
+                self.entry_stack.push(_row)
+                self.add_records()
+            prev_attr = col  # ** assumes ** here that column names are same for the FK constrained column and the FK column
+            prev_val = attr_ki
+            filterdict = {col: attr_ki}
+        print(f'...{i+1} commitments made ....')
+
 
 class RecordActivity(Task):
     """ User gets to record an event : eg 20:00 to 22:00, coded dayplanner.
@@ -215,15 +294,18 @@ class RecordActivity(Task):
         firstlet = input("... associate done activity with project ?  ([proceed]/n) >>> ")
         if firstlet == 'n':
             return
-        # show current associated projects if any
+        # Method 1 : bottom-up using error handler and stack to push errors onto
         poss_projects = self.session.query(s.Project).join(s.ProjectPunchin).join(s.ActvtyRec).filter(s.ActvtyRec.a_done == event_.a_done)
         print(f"... already associated projects with '{event_.a_done} ': ", [_.project for _ in poss_projects])
-        # get choice
-        choice_str_ = self.help_choose(greeting_var='associated project', column_obj=s.Project.project)
-        # create a new record in 2y table
-        punchin_ = s.ProjectPunchin(a_id=event_.a_id, project=choice_str_)
-        self.entry_stack.push(punchin_)
-        self.add_records()
+        if input("Allocate project via top-down approach ([y]/n ? >> ") != 'n':
+            self.add_all_seq(follow_thru=event_.a_id)
+        else:
+            choice_str_ = self.help_choose(greeting_var='associated project', column_obj=s.Project.project)
+            punchin_ = s.ProjectPunchin(a_id=event_.a_id, project=choice_str_)
+            self.entry_stack.push(punchin_)
+            self.add_records()
+
+        # Method 2: top-down
 
     def run(self):
         """
@@ -334,6 +416,9 @@ class CleanUp(Task):
         # self.add_records()
         # print(f"... {self.entry_stack.num_off} off of commit stack ...")
         # self.session.close()
+
+    def clean_dangles(self):
+        raise NotImplementedError("TODO")
 
     def run(self):
         # TODO : menu to choose instead of hard-keying it in here

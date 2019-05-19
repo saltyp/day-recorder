@@ -174,20 +174,31 @@ class Categorization(Base):  # a project category
     __tablename__ = 'categorizations'
 
     proj_type = Column(String(40), primary_key=True)
-    timecategory = Column(String(40), ForeignKey('categories.category'))
+    category = Column(String(40))  # time category : kids, eating,
+
+    __table_args__ = (ForeignKeyConstraint(['category'], ['categories.category'],
+                                           name='fk_categorizations_categories',
+                                           onupdate='CASCADE', ondelete='CASCADE'),)
 
     def __init__(self, proj_type=None, category=None):
         self.proj_type = proj_type
         self.category = category
 
     def __repr__(self):
-        return "<Categorization ('%s','%s')>" % (self.project, self.proj_type)
+        return "<Categorization ('%s','%s')>" % (self.proj_type, self.category)
 
 
 class Category(Base):
     """ Category to naturally impose restricted top-level categories """
     __tablename__ = 'categories'
     category = Column(String(40), primary_key=True)
+
+    def __init__(self, category=None):
+        self.category = category
+
+    def __repr__(self):
+        return "<Category ('%s')>" % (self.category)
+
 
 # ======== STARTERS ================================================================================
 
