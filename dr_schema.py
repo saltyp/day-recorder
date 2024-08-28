@@ -200,10 +200,18 @@ class Category(Base):
         return "<Category ('%s')>" % (self.category)
 
 
+class QuickDiary(Base):
+    """ Quick and dirty entries (eg when you cant be bothered to analy fill in an entry in the above tables"""
+    __tablename__ = 'quickd'
+    qid = Column(Integer, primary_key=True)
+    day = Column(Date, index=True)
+    comments = Column(String(200))
+
+
 # ======== STARTERS ================================================================================
 
 
-dal = DataAccessLayer()  # starting instance can be used by others (needs to have attributes modified)
+dal = DataAccessLayer()  # ? starting instance can be used by others (needs to have attributes modified)
 
 if __name__ == '__main__':
     # mostly for test purposes, start a session :

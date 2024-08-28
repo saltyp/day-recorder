@@ -6,6 +6,7 @@ from dateutil.parser import parse
 import datetime as dt
 
 import myutil as u
+import mydecorators as d
 import dr_schema as s
 import dr_bll as bll
 
@@ -27,8 +28,21 @@ FK_RESOLUTION = {'project_steps': ('project', 's.Project', 'self.add_new_project
 DEFAULT_FK_CHAIN = [(s.Category, 'category'), (s.Categorization, 'proj_type'), (s.Project, 'project'), (s.ProjectPunchin, 'a_id')]
 
 # ===================================================================================================
+# Decorators:
 
 
+def handle_exc(func):  # eg check that no exception thrown
+    """decorator which wraps func in an exception handler"""
+    def oncall(*pargs, **kargs):
+        while True:  # creates a reprompt
+            try:
+                return func(*pargs, **kargs)
+            except Exception as err:
+                print("..exception encountered; caught by handle_exc wrapper")
+    return oncall
+
+
+# ===================================================================================================
 class Task:
     """ A semi-abstract class for one of the user-implemented methods chosen by user
     """
@@ -58,6 +72,8 @@ class Task:
         d1 = input(greeting)
         return parse_date(d1, return_none=False)
 
+    @d.handle_exc
+    @d.regextestout(poss_forms=['^\d{2}:\d{2}$'], cant_be=['^$'])
     def choose_time(self, default_time=dt.datetime.now().time(), greeting='Enter time: [now] >>>'):
         """
         Prompts user to enter time , with prompt greeting found in dgreetings
@@ -199,7 +215,7 @@ class Task:
         # prompt for 2nd field
         categorization_ki = self.help_choose(greeting_var='categorization', column_obj=s.Categorization.category)
         # try adding
-        cat_ = s.Categorization(proj_type=carrythru, tcategory=categorization_ki)
+        cat_ = s.Categorization(proj_type=carrythru, category=categorization_ki)
         # self.try_adding_record(proj)
         self.entry_stack.push(cat_)
         self.add_records()
@@ -226,7 +242,7 @@ class Task:
         choices = [getattr(_r, column_) for _r in query]
         print(f"...choices for {myClass.__name__} with filter {filterdict}:{choices}...")
         u.readline.set_completer(u.MyCompleter(choices).complete)
-        choice = input(f"Choose from the following list of choices or enter new one >>  ")
+        choice = input(f"......choose from the preceding list or enter new one >>  ")
         is_new = choice not in choices
         return choice, is_new
 
@@ -245,22 +261,25 @@ class Task:
         filterdict = None
         prev_attr = None
         prev_val = None
+        num_commits = 0
         for i, (table_class, col) in enumerate(colobj_l):  # add a row for each table
-            if follow_thru is not None and col == colobj_l[-1][1]:  # if colobj is last one
+            _lastb = i == (len(colobj_l) - 1)
+            if follow_thru is not None and _lastb:  # col == colobj_l[-1][1]:  # if colobj is last one
                 attr_ki = follow_thru
             else:
                 attr_ki, is_new = self.choose_from_list(table_class, column_=col, filterdict=filterdict)
-            if is_new:
+            if is_new or _lastb:  # new attr : add a new row; if not new attr, don't add it , UNLESS its the last one
                 _row = table_class()
                 setattr(_row, col, attr_ki)
                 if prev_attr is not None:
                     setattr(_row, prev_attr, prev_val)
                 self.entry_stack.push(_row)
                 self.add_records()
+                num_commits += 1
             prev_attr = col  # ** assumes ** here that column names are same for the FK constrained column and the FK column
             prev_val = attr_ki
             filterdict = {col: attr_ki}
-        print(f'...{i+1} commitments made ....')
+        print(f'...{num_commits} commitments made ....')
 
 
 class RecordActivity(Task):
@@ -296,11 +315,15 @@ class RecordActivity(Task):
             return
         # Method 1 : bottom-up using error handler and stack to push errors onto
         poss_projects = self.session.query(s.Project).join(s.ProjectPunchin).join(s.ActvtyRec).filter(s.ActvtyRec.a_done == event_.a_done)
-        print(f"... already associated projects with '{event_.a_done} ': ", [_.project for _ in poss_projects])
+        poss_projects_s = [_.project for _ in poss_projects]
+        print(f"... already associated projects with '{event_.a_done} ': ", poss_projects_s)
         if input("Allocate project via top-down approach ([y]/n ? >> ") != 'n':
             self.add_all_seq(follow_thru=event_.a_id)
         else:
-            choice_str_ = self.help_choose(greeting_var='associated project', column_obj=s.Project.project)
+            u.readline.set_completer(u.MyCompleter(poss_projects_s).complete)
+            choice_str_ = input(f"... bottom-up approach : choose from already assoc'd project list [or skip to enter new one] >> ")
+            if choice_str_ == '':
+                choice_str_ = self.help_choose(greeting_var='associated project', column_obj=s.Project.project)
             punchin_ = s.ProjectPunchin(a_id=event_.a_id, project=choice_str_)
             self.entry_stack.push(punchin_)
             self.add_records()
@@ -335,6 +358,8 @@ class RecordActivity(Task):
             if input("... Continue adding event ? (y/[n])") != 'y':
                 continue_adding = False
             self.session.close()
+
+# a specialization of class Task
 
 
 class CleanUp(Task):
@@ -418,6 +443,8 @@ class CleanUp(Task):
         # self.session.close()
 
     def clean_dangles(self):
+        """ for given 
+        """
         raise NotImplementedError("TODO")
 
     def run(self):

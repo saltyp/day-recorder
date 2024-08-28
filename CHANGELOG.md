@@ -5,7 +5,9 @@ changelog for dayplanner
 
 
 *CHANGES NEEDED*
-
+- error catching for entering data
+- ability to go back when entering
+- ability to collapse entries when entering data 
 
 
 Q: best implementation in using SA session ? Can I keep the session open for longer ? How about refreshing to see the recenty updated database?
