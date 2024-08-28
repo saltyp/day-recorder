@@ -26,6 +26,7 @@ fileConfig(config.config_file_name)
 # target_metadata = None
 
 # from dayRecord.db import Base
+# from day_record.db import Base
 from dr_schema import Base
 target_metadata = Base.metadata
 
@@ -52,7 +53,7 @@ def run_migrations_offline():
     context.configure(
         url=url, target_metadata=target_metadata, literal_binds=True,
         compare_type=True,  # to detect changes in type
-        render_as_batch=True #to deal with sqlite lack of alter support : allows batch creation of modified table
+        render_as_batch=True  # to deal with sqlite lack of alter support : allows batch creation of modified table
     )
 
     with context.begin_transaction():
@@ -76,7 +77,7 @@ def run_migrations_online():
         context.configure(
             connection=connection, target_metadata=target_metadata,
             compare_type=True,  # to detect changes in type
-            render_as_batch=True #to deal with sqlite lack of alter support : allows batch creation of modified table
+            render_as_batch=True  # to deal with sqlite lack of alter support : allows batch creation of modified table
         )
 
         with context.begin_transaction():
