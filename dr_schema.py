@@ -7,6 +7,7 @@ from sqlalchemy import ForeignKey, UniqueConstraint, ForeignKeyConstraint  # ,Pr
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship  # , backref
 from sqlalchemy.ext.associationproxy import association_proxy  # to more easily work with 2y relationships (many-many)
+from sqlalchemy.sql import text
 
 import datetime as dt
 
@@ -77,7 +78,7 @@ class DataAccessLayer:
     def create_session(self):
         self.session = self.Session()
         if self.FK_on and self.is_sqlite:
-            self.session.execute('PRAGMA foreign_keys=ON')
+            self.session.execute(text('PRAGMA foreign_keys=ON;'))
 
     # method to try to fix dropping of SQLite FK after first addn
     # @event.listens_for(Engine, "connect")

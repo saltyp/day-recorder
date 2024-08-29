@@ -94,7 +94,7 @@ class Task:
         return parse_time(t1, default_time)
 
     def prompt_for_name(self, column_obj, greeting='Enter value: (? to show current list) >>>'):
-        """ prompts user to choose activity. shows a nice pandas frame with results before returning 
+        """ prompts user to choose activity. shows a nice pandas frame with results before returning
         Returns:
             _names (list of str), _counts (list of int), keyedin_ (str) : names and count of names that match substring keyed_in"""
         _names = list()
@@ -111,12 +111,12 @@ class Task:
             keyedin_ = entered_
             distinct_stats = dict()  # effectively clears previous results
             results = self.session.query(column_obj).filter(column_obj.like('%' + keyedin_ + '%'))
-            for _result in results.distinct():
+            for _result in results.distinct():  # fill dict with count of each distinct result
                 distinct_stats[_result[0]] = results.filter(column_obj == _result[0]).count()  # since distinct returns 1-item tuple : eg (queryresult, )
-            _names, _counts = list(distinct_stats.keys()), list(distinct_stats.values())
+            _names, _counts = zip(*distinct_stats.items())
             # print a nice pandas series frame :
             print(pd.Series(_counts, index=_names).sort_values(ascending=False).head(SHOW_RESULTS_NO), "\n")
-            greeting = "Renter ? "
+            greeting = "Re-enter? (re-enter substring/? for sample/[exit]) >>> "
         return _names, _counts, keyedin_
 
     def help_choose(self, greeting_var='activity', column_obj=s.ActvtyRec.a_done):
@@ -249,10 +249,10 @@ class Task:
     def add_all_seq(self, colobj_l=DEFAULT_FK_CHAIN, follow_thru=None):
         """ instead of adding records bottom-up in which case FK error may occur, add records here going from most general down
         Args:
-            colobj_l (list of column attributes) : columns (eg s.Project.proj_type) which are placed in order of FK parents 
+            colobj_l (list of column attributes) : columns (eg s.Project.proj_type) which are placed in order of FK parents
                             colobj_l = [(s.ProjectPunchin, a_id), (s.Project, project), (s.Categorization, proj_type), (s.Category, category)]
             follow_thru (generic type ) : value of the last attribute in the list (eg a_id)
-        ****Assumes*** : 
+        ****Assumes*** :
             that column names are same for FKs : ie if col1 of object1 has a FK to col0 of class0, hten col1.__name__ == col2.__name__
         TODO: any way to only have a portion of categorization done depending on activity
 
@@ -335,8 +335,8 @@ class RecordActivity(Task):
         Record activity : allows entering some activity (day, start, end, what, comments),
         & then returns matching entries in that db for that activity
         Also prompts for entering many-to-many relationship tables
-        Implementation: 
-        uses a stack of records to enter, so that if one fails (eg FK error), it gets rolledback but pushed back on stack; 
+        Implementation:
+        uses a stack of records to enter, so that if one fails (eg FK error), it gets rolledback but pushed back on stack;
         alternatively, if succeeds, it stays off stack & next one on stack is attempted to be committed.
         """
         continue_adding = True
@@ -443,7 +443,7 @@ class CleanUp(Task):
         # self.session.close()
 
     def clean_dangles(self):
-        """ for given 
+        """ for given
         """
         raise NotImplementedError("TODO")
 
