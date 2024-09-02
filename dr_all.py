@@ -240,14 +240,35 @@ class Task:
         self.entry_stack.push(cat_)
         self.add_records()
 
-    def choose_from_list(self, myClass, column_, filterdict):
+    def choose_from_list(self, myClass, column_, filterdict, nextClassTuple = None):
+        '''
+        Args:
+            nextClass : name of nextORMClass that references as a FK the myClass ORM.
+        '''
+        PRINT_LIST_LIMIT = 5
+        FIRST_ITEM_W = 15
 
         query = self.session.query(myClass)
         if filterdict:
             for attr, value in filterdict.items():
                 query = query.filter(getattr(myClass, attr) == value)
-        choices = [getattr(_r, column_) for _r in query]
-        print(f"...Choices for {myClass.__name__} with filter {filterdict}:  {choices}...")
+        choices = [getattr(_r, column_) for _r in query]  #eg proj_type
+        # determine subchoices (to give a bit of a map of what the above choices subcategories are)
+        if nextClassTuple is None:
+            print(f"...Choices for {myClass.__name__} with filter {filterdict}:  {choices}...")
+        else: # eg projects
+            print(f"...Choices for {myClass.__name__} with filter {filterdict}:")
+            for _attrchoice in choices:  #some proj_type values
+                query = self.session.query(nextClassTuple[0]).filter(getattr(nextClassTuple[0], column_) == _attrchoice)  # query on Project
+                child_col = nextClassTuple[1]
+                poss_child_choices = [getattr(_r, child_col) for _r in query]
+                # pretty print :
+                print(f"{_attrchoice} ", end=f": {' '*(FIRST_ITEM_W-len(_attrchoice))}")
+                for i,_child_choice in enumerate(poss_child_choices):
+                    if i >= PRINT_LIST_LIMIT:
+                        break
+                    print(f"{_child_choice} ", end=", ")
+                print("")
         u.readline.set_completer(u.MyCompleter(choices).complete)
         choice = input("......choose from the preceding list or enter new one >>  ")
         is_new = choice not in choices
@@ -276,7 +297,10 @@ class Task:
             if follow_thru is not None and _lastb:  # col == colobj_l[-1][1]:  # if colobj is last one
                 attr_ki = follow_thru
             else:
-                attr_ki, is_new = self.choose_from_list(table_class, column_=col, filterdict=filterdict)
+                if _lastb:
+                    attr_ki, is_new = self.choose_from_list(table_class, column_=col, filterdict=filterdict, nextClassTuple = None)
+                else:
+                    attr_ki, is_new = self.choose_from_list(table_class, column_=col, filterdict=filterdict, nextClassTuple = colobj_l[i+1])
             if is_new or (_lastb and commit_last):  # new attr : add a new row; if not new attr, don't add it , (removed `or _lastb` as why care if its the last one
                 _row = table_class()
                 setattr(_row, col, attr_ki)
