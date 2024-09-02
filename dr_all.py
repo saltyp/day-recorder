@@ -1,5 +1,6 @@
 """ Application level layer for the dayrecorder layered application
 TODO: make a separate UI layer which handles prints and userinputs , agnostic about how that is performed (ie agnostic whether terminal, gui, etc.)
+TODO: ensure that colobj_l is in order of FK parents dependent on whether BU or TD approach is used
 """
 
 from dateutil.parser import parse
@@ -25,7 +26,8 @@ MAX_REPROMPTS = 5  # how many times to allow reentering a prompt
 FK_RESOLUTION = {'project_steps': ('project', 's.Project', 'self.add_new_project'),
                  'projects': ('proj_type', 's.Categorization', 'self.add_new_categorization'),
                  'categorizations': ('category', 's.Category', 'self.add_new_category'), }
-DEFAULT_FK_CHAIN = [(s.Category, 'category'), (s.Categorization, 'proj_type'), (s.Project, 'project'), (s.ProjectPunchin, 'a_id')]
+DEFAULT_FK_CHAIN = [(s.Category, 'category'), (s.Categorization, 'proj_type'), (s.Project, 'project'),
+                    (s.ProjectPunchin, 'a_id')]
 
 # ===================================================================================================
 # Decorators:
@@ -47,9 +49,9 @@ class Task:
     """ A semi-abstract class for one of the user-implemented methods chosen by user
     """
 
-    def __init__(self, session):
+    def __init__(self, session, queue_not_stack = False):
         self.session = session
-        self.entry_stack = u.Stack()  # an empty *stack* in which to put records to be processed (eg incl failed ones that are back on stack awaiting processing)
+        self.entry_stack = u.Stack(queue_not_stack)  # an empty *stack* in which to put records to be processed (eg incl failed ones that are back on stack awaiting processing)
         self.num_onto_stack = 0  # num items that landed on the stack
         self.num_off_stack = 0  # num items that came off of stack
 
@@ -73,7 +75,7 @@ class Task:
         return parse_date(d1, return_none=False)
 
     @d.handle_exc
-    @d.regextestout(poss_forms=['^\d{2}:\d{2}$'], cant_be=['^$'])
+    # @d.regextestout(poss_forms=['^\d{2}:\d{2}$'], cant_be=['^$'])
     def choose_time(self, default_time=dt.datetime.now().time(), greeting='Enter time: [now] >>>'):
         """
         Prompts user to enter time , with prompt greeting found in dgreetings
@@ -91,6 +93,7 @@ class Task:
             return t.replace(second=0, microsecond=0)
 
         t1 = input(greeting)
+        d.regextestout(poss_forms=[r'^\d{2}:\d{2}$'], cant_be=['^$'])(lambda x: x)(t1)
         return parse_time(t1, default_time)
 
     def prompt_for_name(self, column_obj, greeting='Enter value: (? to show current list) >>>'):
@@ -101,7 +104,7 @@ class Task:
         _counts = list()
         keyedin_ = None
         for i in range(MAX_REPROMPTS):
-            entered_ = input(greeting + "(?)")
+            entered_ = input(greeting + "(substring/? for sample/[exit-continue]) >>>")
             if entered_ == '':
                 break
             if entered_ == '?':
@@ -113,10 +116,14 @@ class Task:
             results = self.session.query(column_obj).filter(column_obj.like('%' + keyedin_ + '%'))
             for _result in results.distinct():  # fill dict with count of each distinct result
                 distinct_stats[_result[0]] = results.filter(column_obj == _result[0]).count()  # since distinct returns 1-item tuple : eg (queryresult, )
-            _names, _counts = zip(*distinct_stats.items())
-            # print a nice pandas series frame :
-            print(pd.Series(_counts, index=_names).sort_values(ascending=False).head(SHOW_RESULTS_NO), "\n")
-            greeting = "Re-enter? (re-enter substring/? for sample/[exit]) >>> "
+            if len(distinct_stats) == 0:
+                print("... no results found ...")
+                # continue
+            else:
+                _names, _counts = [list(_tuple) for _tuple in zip(*distinct_stats.items())]
+                # print a nice pandas series frame :
+                print(pd.Series(_counts, index=_names).sort_values(ascending=False).head(SHOW_RESULTS_NO), "\n")
+            greeting = "Re-enter? "
         return _names, _counts, keyedin_
 
     def help_choose(self, greeting_var='activity', column_obj=s.ActvtyRec.a_done):
@@ -240,22 +247,24 @@ class Task:
             for attr, value in filterdict.items():
                 query = query.filter(getattr(myClass, attr) == value)
         choices = [getattr(_r, column_) for _r in query]
-        print(f"...choices for {myClass.__name__} with filter {filterdict}:{choices}...")
+        print(f"...Choices for {myClass.__name__} with filter {filterdict}:  {choices}...")
         u.readline.set_completer(u.MyCompleter(choices).complete)
-        choice = input(f"......choose from the preceding list or enter new one >>  ")
+        choice = input("......choose from the preceding list or enter new one >>  ")
         is_new = choice not in choices
         return choice, is_new
 
-    def add_all_seq(self, colobj_l=DEFAULT_FK_CHAIN, follow_thru=None):
+    def add_all_seq(self, colobj_l=DEFAULT_FK_CHAIN, follow_thru=None, commit_last = True):
         """ instead of adding records bottom-up in which case FK error may occur, add records here going from most general down
         Args:
             colobj_l (list of column attributes) : columns (eg s.Project.proj_type) which are placed in order of FK parents
-                            colobj_l = [(s.ProjectPunchin, a_id), (s.Project, project), (s.Categorization, proj_type), (s.Category, category)]
+                colobj_l = [(s.Category, 'category'), (s.Categorization, 'proj_type'), (s.Project, 'project'), (s.ProjectPunchin, 'a_id')]
             follow_thru (generic type ) : value of the last attribute in the list (eg a_id)
+            commit_last : commits the last record even if it is not new
+        Returns:
+            Last commmited value
         ****Assumes*** :
             that column names are same for FKs : ie if col1 of object1 has a FK to col0 of class0, hten col1.__name__ == col2.__name__
         TODO: any way to only have a portion of categorization done depending on activity
-
         """
 
         filterdict = None
@@ -268,7 +277,7 @@ class Task:
                 attr_ki = follow_thru
             else:
                 attr_ki, is_new = self.choose_from_list(table_class, column_=col, filterdict=filterdict)
-            if is_new or _lastb:  # new attr : add a new row; if not new attr, don't add it , UNLESS its the last one
+            if is_new or (_lastb and commit_last):  # new attr : add a new row; if not new attr, don't add it , (removed `or _lastb` as why care if its the last one
                 _row = table_class()
                 setattr(_row, col, attr_ki)
                 if prev_attr is not None:
@@ -280,14 +289,18 @@ class Task:
             prev_val = attr_ki
             filterdict = {col: attr_ki}
         print(f'...{num_commits} commitments made ....')
+        return attr_ki
 
 
 class RecordActivity(Task):
     """ User gets to record an event : eg 20:00 to 22:00, coded dayplanner.
     """
 
-    def __init__(self, session):
-        Task.__init__(self, session)
+    def __init__(self, session, topdown=True):
+        if topdown:
+            Task.__init__(self, session, queue_not_stack=True)
+        else:
+            Task.__init__(self, session)
         self.last_et = self.last_recordt
 
     @property
@@ -330,7 +343,7 @@ class RecordActivity(Task):
 
         # Method 2: top-down
 
-    def run(self):
+    def run_bottom_up(self):
         """
         Record activity : allows entering some activity (day, start, end, what, comments),
         & then returns matching entries in that db for that activity
@@ -359,7 +372,44 @@ class RecordActivity(Task):
                 continue_adding = False
             self.session.close()
 
-# a specialization of class Task
+    def run(self):
+        """
+        Record activity using top-down approach:
+        - starts prompting for category,
+        - then proj_types
+        - then project
+        - then act_recs (day, start, end, what, comments),
+        - which will also create entry in association table for that (project, act_rec) tuple
+        """
+        def prompt_activity():
+            d = self.choose_date()
+            st = self.choose_time(greeting=f'Enter start time [last endtime] (eg {self.last_et}) >>> ', default_time=self.last_et)
+            et = self.choose_time(greeting=f'Enter end time [now] (eg {self.now}) >>> ', default_time=dt.datetime.now().time())
+            self.last_et = et
+            acty = self.help_choose(greeting_var='activity', column_obj=s.ActvtyRec.a_done)
+            comment = self.enter_comment()
+            return  s.ActvtyRec(day=d, startt=st, endt=et, a_done=acty, comments=comment)
+
+        continue_adding = True
+        self.session.expire_all()
+        TaskMenu.uio.inform("\nEntering activity records using top-down approach...")
+        while continue_adding:
+            # add all the upstream records:
+            colobj_l = DEFAULT_FK_CHAIN[:-1]
+            last_v = self.add_all_seq(colobj_l=colobj_l, commit_last=False)  # everything except for assocn table
+            # create the activity record
+            event_ = prompt_activity()
+            self.entry_stack.push(event_)
+            self.add_records()
+            # add the assocn table record
+            # self.add_punchin(event_)
+            punchin = s.ProjectPunchin(a_id=event_.a_id, project=last_v)
+            self.entry_stack.push(punchin)
+            self.add_records()
+
+            if input("... Continue adding event ? (y/[n])") != 'y':
+                continue_adding = False
+        self.session.close()
 
 
 class CleanUp(Task):

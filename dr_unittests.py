@@ -58,9 +58,9 @@ class TestDayRecord(unittest.TestCase):
         dal.session.commit()
 
     # comment out if you don't want to destroy all tables after tests run:
-    # @classmethod
-    # def tearDownClass(cls):
-    #     s.Base.metadata.drop_all(dal.engine)
+    @classmethod
+    def tearDownClass(cls):
+        s.Base.metadata.drop_all(dal.engine)
 
     # run before each unit test
     def setUp(self):
@@ -105,7 +105,7 @@ class TestDayRecord(unittest.TestCase):
         updated_actvty_name = 'Emailing'
         act_list = ['email', 'email hatha']
         self.assertEqual(test_query().count(), 0)
-        bl.collapse_acts(dal.session, act_list, updated_actvty_name, count_thresh=1)
+        bl.collapse_acts(dal.session, act_list, updated_actvty_name) # , count_thresh=1)
 
         results = test_query()
         self.assertEqual(results.count(), 2)
