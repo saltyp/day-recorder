@@ -3,7 +3,7 @@
 from sqlalchemy import create_engine
 from sqlalchemy import Column, Integer, String, Date  # Text, Time
 from sqlalchemy import ForeignKey, UniqueConstraint, ForeignKeyConstraint  # ,PrimaryKeyConstraint, CheckConstraint, ForeignKeyConstraint, Index
-from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import declarative_base  # replaces 1.x from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship #, declarative_base  # , backref
 from sqlalchemy.ext.associationproxy import association_proxy  # to more easily work with 2y relationships (many-many)
 from sqlalchemy.sql import text

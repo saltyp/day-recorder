@@ -1,1 +1,5 @@
 *.db
+cache/*
+__pycache__/*
+alembic/versions/__pycache__/*
+alembic/__pycache__/*
