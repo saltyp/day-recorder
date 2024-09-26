@@ -17,6 +17,10 @@ from sqlalchemy.types import TIME
 # for trying to solve contextmanager
 from sqlalchemy import event
 
+# for type hints :
+from typing import Optional, Any
+from sqlalchemy.orm import Session
+
 @compiles(TIME, "sqlite")
 def compile_time_sqlite(type_, compiler, **kw):
     return "TEXT"
@@ -41,9 +45,9 @@ class DataAccessLayer:
     """
 
     def __init__(self, db_url='some conn string', FK_on=FK_ON):
-        self.engine = None
-        self.Session = None
-        self.session = None
+        self.engine: Any = None
+        self.Session: Optional[sessionmaker] = None
+        self.session : Optional[Session] = None
         self.db_url = db_url
         self.is_sqlite = 'sqlite' in db_url
         self.FK_on = FK_on

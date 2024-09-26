@@ -10,7 +10,9 @@ classDiagram
     class ModelContext{
         <<smart>>
         - queryType: iState
+        +ModelContext(initialState)
         +CRUD_ops() // delegates to State
+        +changeState(state)
     }
     class View{
         <<dumb>>
@@ -22,19 +24,16 @@ classDiagram
     class iState{
         + CRUD_ops()
     }
-    class actualState{
+    class actualState1{
         - model
-        + CRUD_ops() //new handlerCreateAssocRecord(); set
+        + CRUD_ops() //s = new otherState(); context.changeState(s)
         + setModel(model)
     }
-    class iCrudHandler{
-        +setNext(h:iCrudHandler)()
-        +handle_CRUD(request)
-    }
-    class handlerCreateAssocRecord{
-        -next: Handler
-        +setNext(h:iCrudHandler)()
-        +handle_createAssocRecord(request)
+
+    class actualState2{
+        - model
+        + CRUD_ops() //""
+        + setModel(model)
     }
 
     class unitTest{
@@ -45,13 +44,25 @@ classDiagram
     Controller --> View
     View --> Controller
     ModelContext o-- iState
-    iState <|-- actualState
-    iCrudHandler --o actualState
-    handlerCreateAssocRecord --|> iCrudHandler
+    iState <|-- actualState1
+    iState <|-- actualState2
+
     unitTest --> ModelContext
 
 ```
-
+[%
+    <!-- class iCrudHandler{
+        +setNext(h:iCrudHandler)()
+        +handle_CRUD(request)
+    }
+    class handlerCreateAssocRecord{
+        -next: Handler
+        +setNext(h:iCrudHandler)()
+        +handle_createAssocRecord(request)
+    }
+    iCrudHandler --o actualState
+    handlerCreateAssocRecord --|> iCrudHandler -->
+%]
 
 <br>
 ---
