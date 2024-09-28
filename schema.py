@@ -21,6 +21,7 @@ from sqlalchemy import event
 from typing import Optional, Any
 from sqlalchemy.orm import Session
 
+
 @compiles(TIME, "sqlite")
 def compile_time_sqlite(type_, compiler, **kw):
     return "TEXT"

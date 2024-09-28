@@ -19,6 +19,9 @@ sys.path.append('...') # dayrecorder/
 
 import model as m
 import schema as s
+#for testing
+from sqlalchemy import MetaData
+
 
 
 class TestDayRecord(unittest.TestCase):
@@ -28,13 +31,10 @@ class TestDayRecord(unittest.TestCase):
         # TODO : testdal = s.DataAccessLayer() , substitute for s.dal
         s.dal.db_url = 'sqlite:///tests/unittests/tests.db'  # 'sqlite:///:memory:'  # use an in-memory SQLite database during the tests
         s.dal.connect()
-
         # comment out if you don't want destroy all tables before repopulating  : doing this before, not after so can inspect via sqlite shell
         s.Base.metadata.drop_all(s.dal.engine)
         s.dal.connect()
-
         s.dal.create_session()
-        cls.prep_db(s.dal.session)  # load some data : comment out if you re (not using memory && not tearing down Clas)
         s.dal.session.close()
 
     @classmethod
@@ -70,13 +70,31 @@ class TestDayRecord(unittest.TestCase):
     def tearDownClass(cls):
         s.Base.metadata.drop_all(s.dal.engine)
 
-    # run before each unit test
+    @classmethod
+    def truncate_db(cls, engine):
+        # delete all table data (but keep tables)
+        # we do cleanup before test 'cause if previous test errored,
+        # DB can contain dust
+        meta = MetaData()
+        meta.reflect(bind=s.dal.engine)
+        con = s.dal.engine.connect()
+        trans = con.begin()
+        # con.execute('SET FOREIGN_KEY_CHECKS = 0;')
+        for table in reversed(meta.sorted_tables):
+            con.execute(table.delete())
+        # con.execute('SET FOREIGN_KEY_CHECKS = 1;')
+        trans.commit()
+
+        # run before each unit test
     def setUp(self):
         s.dal.create_session()
+        self.prep_db(s.dal.session)  # load some data : comment out if you re (not using memory && not tearing down Clas)
         print("setUp")
 
     # run after each unit test
     def tearDown(self):
+        # truncate tables
+        self.truncate_db(s.dal.engine)
         s.dal.session.rollback()
         s.dal.session.close()
 
@@ -90,28 +108,22 @@ class TestDayRecord(unittest.TestCase):
         et = parse('10:04').time()
         acty = 'email'
         A1 = s.ActvtyRec(day=d, startt=st, endt=et, a_done=acty)
-
         st = et
         et = parse('10:05').time()
         acty = 'email hatha'
         A2 = s.ActvtyRec(day=d, startt=st, endt=et, a_done=acty, comments='testing')
-
         s.dal.session.add_all([A1, A2])
         s.dal.session.commit()
 
-    def test_2_retrieve_activity(self):
+        # check results retreivable from db
         results = s.dal.session.query(s.ActvtyRec)
         print([str(_.startt) for _ in results])
-
         keyedin_ = 'email'
         results = s.dal.session.query(s.ActvtyRec).filter(s.ActvtyRec.a_done.like('%' + keyedin_ + '%'))
-        # print([str(_.startt) for _ in results])
         self.assertEqual([str(_.a_done) for _ in results], ['email', 'email hatha'])
-        # check that comments
         self.assertEqual([str(_.comments) for _ in results.filter(s.ActvtyRec.a_done == 'email hatha')], ['testing'])
 
-    # @unittest.skip("skipping")
-    def test_3_model_records_category(self):
+    def test_2_model_records_category(self):
         '''state can be which table you are looking to populate as well as in what part of the CRUD cycle you are in ()
         user can define/choose a category, which can lead to either:
            a previous category being chosen: no new record created in db, in which case user should confirm  & next state is DEFINE_PROJTYPE
@@ -124,15 +136,15 @@ class TestDayRecord(unittest.TestCase):
         # user input:
         user_state = m.ChooseCategory(m.UserIs.CHOOSE_CATEGORY, None, None)  # define/choose state (an enum) for the context
         context = m.Context(s.dal.session, user_state)  # create a context object with the state as an attribute
-        response = context.choose(chosen_category)
+        response_1 = context.choose(chosen_category, item_is_from_list=False)
         # tests:
         self.assertEqual(
             s.dal.session.query(s.Category)
             .filter(s.Category.category == chosen_category)
             .count(),
             1,
-            msg="context.choose should record the given category",
-        )  # no new record created in db
+            msg="Context.choose should not throw an error from trying to record an existing given category into the db",
+        )
         self.assertEqual(
             type(context._user_state),
             m.ChooseProjType,
@@ -142,9 +154,29 @@ class TestDayRecord(unittest.TestCase):
             context._user_state._user_level,
             m.UserIs.CHOOSE_PROJTYPE,
             msg="Internal check that UserIs enum has been updated.",
-        )  # user_state moves on to next level of record creation
+        )
+        # choose ProjType now via context
+        # chosen_projtype = 'Husmor_extra'
+        # response_2 = context.choose(chosen_category, item_is_from_list=False)
+        # self.assertEqual(
+        #     s.dal.session.query(s.Categorization)
+        #     .filter(s.Categorization.proj_type == chosen_projtype)
+        #     .count(),
+        #     1,
+        #     msg="Context.choose should record a new categorization record into the db",
+        # )
 
-        #! TODO : check that the user is prompted to confirm the choice (unless we agree that chosen_category is confirmed before choose is called)
+    @unittest.skip("skipping")
+    def test_3_choose_projectivity():
+        # Starting db:
+        pass
+
+    @unittest.skip("skipping")
+    def test_4_choose_activity():
+                # Starting db:
+                pass
+
+    #! TODO : check that the user is prompted to confirm the choice (unless we agree that chosen_category is confirmed before choose is called)
 
     @unittest.skip("skipping")
     def test_4_collapse_acts(self):
