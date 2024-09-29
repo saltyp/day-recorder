@@ -29,13 +29,14 @@ class TestDayRecord(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         # TODO : testdal = s.DataAccessLayer() , substitute for s.dal
-        s.dal.db_url = 'sqlite:///tests/unittests/tests.db'  # 'sqlite:///:memory:'  # use an in-memory SQLite database during the tests
-        s.dal.connect()
+        db_url = 'sqlite:///tests/unittests/tests.db'  # 'sqlite:///:memory:'  # use an in-memory SQLite database during the tests
+        cls.dal = s.DataAccessLayer(db_url)
+        cls.dal.connect()
         # comment out if you don't want destroy all tables before repopulating  : doing this before, not after so can inspect via sqlite shell
-        s.Base.metadata.drop_all(s.dal.engine)
-        s.dal.connect()
-        s.dal.create_session()
-        s.dal.session.close()
+        s.Base.metadata.drop_all(cls.dal.engine)
+        cls.dal.connect()
+        cls.dal.create_session()
+        cls.dal.session.close()
 
     @classmethod
     def prep_db(cls, session):
@@ -51,31 +52,31 @@ class TestDayRecord(unittest.TestCase):
         acty = 'hatha yoga'
         A2 = s.ActvtyRec(day=d, startt=st, endt=et, a_done=acty, comments='not sweaty')
 
-        s.dal.session.add(s.Category('Hushallsskotsel'))
-        s.dal.session.commit()
-        s.dal.session.add(s.Categorization(proj_type='Husmor', category='Hushallsskotsel'))
-        s.dal.session.commit()
-        s.dal.session.add(s.Project(project='Stada och Tvatta', proj_type = 'Husmor'))
-        s.dal.session.commit()
-        s.dal.session.add_all([A1, A2])
-        s.dal.session.commit()
+        cls.dal.session.add(s.Category('Hushallsskotsel'))
+        cls.dal.session.commit()
+        cls.dal.session.add(s.Categorization(proj_type='Husmor', category='Hushallsskotsel'))
+        cls.dal.session.commit()
+        cls.dal.session.add(s.Project(project='Stada och Tvatta', proj_type = 'Husmor'))
+        cls.dal.session.commit()
+        cls.dal.session.add_all([A1, A2])
+        cls.dal.session.commit()
 
-        a_id = s.dal.session.query(s.ActvtyRec).filter(s.ActvtyRec.a_done == 'Laundry').one().a_id
+        a_id = cls.dal.session.query(s.ActvtyRec).filter(s.ActvtyRec.a_done == 'Laundry').one().a_id
         punchin = s.ProjectPunchin(a_id=a_id, project='Stada och Tvatta')
-        s.dal.session.add(punchin)
-        s.dal.session.commit()
+        cls.dal.session.add(punchin)
+        cls.dal.session.commit()
 
     # comment out if you don't want to destroy all tables after tests run:
     @classmethod
     def tearDownClass(cls):
-        s.Base.metadata.drop_all(s.dal.engine)
+        s.Base.metadata.drop_all(cls.dal.engine)
 
     @classmethod
     def truncate_db(cls, engine):
         # delete all table data (but keep tables)
         meta = MetaData()
-        meta.reflect(bind=s.dal.engine)
-        con = s.dal.engine.connect()
+        meta.reflect(bind=cls.dal.engine)
+        con = cls.dal.engine.connect()
         trans = con.begin()
         # con.execute('SET FOREIGN_KEY_CHECKS = 0;')
         for table in reversed(meta.sorted_tables):
@@ -85,19 +86,19 @@ class TestDayRecord(unittest.TestCase):
 
         # run before each unit test
     def setUp(self):
-        s.dal.create_session()
-        self.prep_db(s.dal.session)  # load some data : comment out if you re (not using memory && not tearing down Clas)
+        self.dal.create_session()
+        self.prep_db(self.dal.session)  # load some data : comment out if you re (not using memory && not tearing down Clas)
         print("setUp")
 
     # run after each unit test
     def tearDown(self):
         # truncate tables
-        self.truncate_db(s.dal.engine)
-        s.dal.session.rollback()
-        s.dal.session.close()
+        self.truncate_db(self.dal.engine)
+        self.dal.session.rollback()
+        self.dal.session.close()
 
     def test_0_starting_db(self):
-        self.assertEqual(s.dal.session.query(s.Category).filter(s.Category.category == 'Hushallsskotsel').count(), 1)
+        self.assertEqual(self.dal.session.query(s.Category).filter(s.Category.category == 'Hushallsskotsel').count(), 1)
 
     def test_1_record_activity(self):
         ''' tests that a record can be added to the db '''
@@ -110,14 +111,14 @@ class TestDayRecord(unittest.TestCase):
         et = parse('10:05').time()
         acty = 'email hatha'
         A2 = s.ActvtyRec(day=d, startt=st, endt=et, a_done=acty, comments='testing')
-        s.dal.session.add_all([A1, A2])
-        s.dal.session.commit()
+        self.dal.session.add_all([A1, A2])
+        self.dal.session.commit()
 
         # check results retreivable from db
-        results = s.dal.session.query(s.ActvtyRec)
+        results = self.dal.session.query(s.ActvtyRec)
         print([str(_.startt) for _ in results])
         keyedin_ = 'email'
-        results = s.dal.session.query(s.ActvtyRec).filter(s.ActvtyRec.a_done.like('%' + keyedin_ + '%'))
+        results = self.dal.session.query(s.ActvtyRec).filter(s.ActvtyRec.a_done.like('%' + keyedin_ + '%'))
         self.assertEqual([str(_.a_done) for _ in results], ['email', 'email hatha'])
         self.assertEqual([str(_.comments) for _ in results.filter(s.ActvtyRec.a_done == 'email hatha')], ['testing'])
 
@@ -130,14 +131,14 @@ class TestDayRecord(unittest.TestCase):
         '''
         # Starting db:
         chosen_category = 'Hushallsskotsel'  # user input which already exists (see above in prep_db)
-        self.assertEqual(s.dal.session.query(s.Category).filter(s.Category.category == chosen_category).count(), 1)
+        self.assertEqual(self.dal.session.query(s.Category).filter(s.Category.category == chosen_category).count(), 1)
         # user input:
         user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)  # define/choose state (an enum) for the context
-        context = m.Context(s.dal.session, user_state)  # create a context object with the state as an attribute
+        context = m.Context(self.dal.session, user_state)  # create a context object with the state as an attribute
         response_1 = context.choose(chosen_category, item_is_from_list=False)
         # tests:
         self.assertEqual(
-            s.dal.session.query(s.Category)
+            self.dal.session.query(s.Category)
             .filter(s.Category.category == chosen_category)
             .count(),
             1,
@@ -157,7 +158,7 @@ class TestDayRecord(unittest.TestCase):
         chosen_projtype = 'Husmor_extra'
         response_2 = context.choose(chosen_projtype, item_is_from_list=False)
         self.assertEqual(
-            s.dal.session.query(s.Categorization)
+            self.dal.session.query(s.Categorization)
             .filter(s.Categorization.proj_type == chosen_projtype)
             .count(),
             1,
@@ -179,12 +180,12 @@ class TestDayRecord(unittest.TestCase):
     @unittest.skip("skipping")
     def test_4_collapse_acts(self):
         def test_query():
-            return s.dal.session.query(s.ActvtyRec).filter(s.ActvtyRec.a_done == updated_actvty_name)
+            return self.dal.session.query(s.ActvtyRec).filter(s.ActvtyRec.a_done == updated_actvty_name)
 
         updated_actvty_name = 'Emailing'
         act_list = ['email', 'email hatha']
         self.assertEqual(test_query().count(), 0)
-        bl.collapse_acts(s.dal.session, act_list, updated_actvty_name) # , count_thresh=1)
+        bl.collapse_acts(self.dal.session, act_list, updated_actvty_name) # , count_thresh=1)
 
         results = test_query()
         self.assertEqual(results.count(), 2)

@@ -187,8 +187,6 @@ class QuickDiary(Base):
     comments = Column(String(200))
 
 
-# ======== STARTERS ================================================================================
-dal = DataAccessLayer()  # ? starting instance can be used by others (needs to have attributes modified)
 
 if __name__ == '__main__':
     # mostly for test purposes, start a session :
