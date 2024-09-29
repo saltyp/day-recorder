@@ -73,8 +73,6 @@ class TestDayRecord(unittest.TestCase):
     @classmethod
     def truncate_db(cls, engine):
         # delete all table data (but keep tables)
-        # we do cleanup before test 'cause if previous test errored,
-        # DB can contain dust
         meta = MetaData()
         meta.reflect(bind=s.dal.engine)
         con = s.dal.engine.connect()
@@ -134,7 +132,7 @@ class TestDayRecord(unittest.TestCase):
         chosen_category = 'Hushallsskotsel'  # user input which already exists (see above in prep_db)
         self.assertEqual(s.dal.session.query(s.Category).filter(s.Category.category == chosen_category).count(), 1)
         # user input:
-        user_state = m.ChooseCategory(m.UserIs.CHOOSE_CATEGORY, None, None)  # define/choose state (an enum) for the context
+        user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)  # define/choose state (an enum) for the context
         context = m.Context(s.dal.session, user_state)  # create a context object with the state as an attribute
         response_1 = context.choose(chosen_category, item_is_from_list=False)
         # tests:
@@ -156,15 +154,15 @@ class TestDayRecord(unittest.TestCase):
             msg="Internal check that UserIs enum has been updated.",
         )
         # choose ProjType now via context
-        # chosen_projtype = 'Husmor_extra'
-        # response_2 = context.choose(chosen_category, item_is_from_list=False)
-        # self.assertEqual(
-        #     s.dal.session.query(s.Categorization)
-        #     .filter(s.Categorization.proj_type == chosen_projtype)
-        #     .count(),
-        #     1,
-        #     msg="Context.choose should record a new categorization record into the db",
-        # )
+        chosen_projtype = 'Husmor_extra'
+        response_2 = context.choose(chosen_projtype, item_is_from_list=False)
+        self.assertEqual(
+            s.dal.session.query(s.Categorization)
+            .filter(s.Categorization.proj_type == chosen_projtype)
+            .count(),
+            1,
+            msg="Context.choose should now record a new categorization record into the db",
+        )
 
     @unittest.skip("skipping")
     def test_3_choose_projectivity():

@@ -40,6 +40,30 @@ class ChooseState(Protocol):
     def context(self, context: Any) -> None:
         self._context = context
 
+    @property
+    def user_level(self) -> UserIs:
+        return self._user_level
+
+    @user_level.setter
+    def user_level(self, user_level: UserIs) -> None:
+        self._user_level = user_level
+
+    @property
+    def prev_user_level(self) -> Optional[UserIs]:
+        return self._prev_user_level
+
+    @prev_user_level.setter
+    def prev_user_level(self, prev_user_level: Optional[UserIs]) -> None:
+        self._prev_user_level = prev_user_level
+
+    @property
+    def prev_choice_made(self) -> Optional[str]:
+        return self._prev_choice_made
+
+    @prev_choice_made.setter
+    def prev_choice_made(self, prev_choice_made: Optional[str]) -> None:
+        self._prev_choice_made = prev_choice_made
+
     def choose(self, chosen_item: str, item_is_from_list:bool=False) -> dict:
         raise NotImplementedError
 
@@ -59,7 +83,7 @@ class Context:
     def __init__(self, session: Any, state: ChooseState) -> None:
         self._user_state : ChooseState = state
         self.session: Session = session
-        self._user_state._context = self  # backreference the context for the state
+        self._user_state.context = self  # backreference the context for the state
 
     def transition_to(self, newState: ChooseState) -> None:
         self._user_state = newState
@@ -67,13 +91,13 @@ class Context:
     def choose(self, choice: str, item_is_from_list:bool = False) -> dict:
         '''
         '''
-        while True:
-            choice_commited:dict = self._user_state.choose(choice, item_is_from_list = item_is_from_list)
-            if not choice_commited:
-                #! TODO : to be added with error handling & reprompting
-                break
-            # controller in MVC should now query for next UserIs
-            break
+        # while True:
+        choice_commited:dict = self._user_state.choose(choice, item_is_from_list = item_is_from_list)
+            # if not choice_commited:
+            #     #! TODO : to be added with error handling & reprompting
+            #     break
+            # # controller in MVC should now query for next UserIs
+            # break
         return choice_commited
 
 
@@ -87,26 +111,36 @@ class TerminalView:
 
 
 class TerminalController:
-    def __init__(self, model: Context, view: TerminalView) -> None:
-        self.model: Context = model
-        self.view:TerminalView = view
+    def __init__(self) -> None:
+        #? should this initiate a session ?
+        #! TODO : have the controller / model initiate the session at start
+        self.model: Context = Context(s.dal.session,
+                                      ChooseCategory())  #! TODO : this shold be ChooseStart
+        self.view:TerminalView = TerminalView()
 
     def run(self):
         valid_input:bool = False
-        while not valid_input:
-            # prompt to choose what activity to do : enter record or collapse records
-            # if entering records:;
-                # create context and state
-                # show info of what categories imply by calling context.info()
-                # prompt to choose one or enter new one
-                # after validation & recording, repeat by
-                # showing info of next category, prompt to choose one or enter new one
-            pass
+        # while not valid_input:
+        # prompt to choose what activity to do : enter record or collapse records
+        # if entering records:;
+        #? assume that user is starting entering from top-level category
+        # create context and state
+        self.model._user_state = ChooseCategory()
+        chosen_category = 'Hushallsskotsel'  #! MOCK
+        response_1 = self.model.choose(chosen_category, item_is_from_list=False)
+
+
+        # show info of what categories imply by calling context.info()
+        # prompt to choose one or enter new one
+        # after validation & recording, repeat by
+        # showing info of next category, prompt to choose one or enter new one
+        pass
 
 
 class ChooseCategory(ChooseState):
     '''State for choosing a category'''
-    def __init__(self, user_level : UserIs = UserIs.DONE, prev_user_level : Optional[UserIs] = None, prev_choice_made : Optional[str] = None) -> None:
+    def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.CHOOSE_CATEGORY, prev_user_level : Optional[UserIs] = None, prev_choice_made : Optional[str] = None) -> None:
+        self._context: Optional[Context] = context
         self._user_level: UserIs = user_level
         self._prev_user_level: Optional[UserIs] = prev_user_level
         self._prev_choice_made: Optional[str] = prev_choice_made
@@ -128,7 +162,7 @@ class ChooseCategory(ChooseState):
                 self._context.session.add(s.Category(category=chosen_item))
                 self._context.session.commit()
         # update the state:
-        newState = ChooseProjType(self._context, user_level = UserIs.CHOOSE_PROJTYPE, prev_user_level = self._user_level, prev_choice_made = chosen_item)
+        newState = ChooseProjType(context = self._context, user_level = UserIs.CHOOSE_PROJTYPE, prev_user_level = self._user_level, prev_choice_made = chosen_item)
         self._context.transition_to(newState)
         # get next display info
 
@@ -143,12 +177,38 @@ class ChooseCategory(ChooseState):
 
 class ChooseProjType(ChooseState):
     '''State for choosing a category'''
-    def __init__(self, context: Context, user_level : UserIs = UserIs.DONE, prev_user_level : UserIs = UserIs.DONE, prev_choice_made : Optional[str] = None) -> None:
-        self._context: Context = context
+    def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE, prev_user_level : Optional[UserIs] = None, prev_choice_made : Optional[str] = None) -> None:
+        self._context: Optional[Context] = context
         self._user_level: UserIs = user_level
-        self._prev_user_level:UserIs = prev_user_level
-        self._prev_choice_made:Optional[str] = prev_choice_made
+        self._prev_user_level: Optional[UserIs] = prev_user_level
+        self._prev_choice_made: Optional[str] = prev_choice_made
+
+    def subtree_info(self, chosen_item: str) -> dict:
+        # get next display info
+        subtree:dict = dict()
+        for _record in self._context.session.query(s.Categorization).filter(s.Categorization.category == chosen_item):
+            _proj_type:str = getattr(_record, 'proj_type')
+            _record_records  = self._context.session.query(s.Project).filter(s.Project.proj_type == _proj_type)
+            subtree[_proj_type] = [_r.project for _r in _record_records]
+        return subtree
 
     def choose(self, chosen_item: str, item_is_from_list:bool = False) -> dict:
-        pass
-        return {}
+        # replace with own handler
+        if not item_is_from_list:
+            count: int = self._context.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_item).count()
+            if count == 0:  # new item
+                self._context.session.add(s.Categorization(category=self.prev_choice_made, proj_type=chosen_item))
+                self._context.session.commit()
+        # !update the state:
+        # newState = ChooseProject(self._context, user_level = UserIs.CHOOSE_PROJECT, prev_user_level = self._user_level, prev_choice_made = chosen_item)
+        # self._context.transition_to(newState)
+        # get next display info
+
+        if item_is_from_list:
+            next_level_subtree: dict = self.subtree_info(chosen_item)
+        else:
+            next_level_subtree = dict()
+        return {'chosen':True,
+                'filtered_next_level': next_level_subtree
+        }
+
