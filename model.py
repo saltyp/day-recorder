@@ -65,7 +65,7 @@ class ChooseState(Protocol):
     def prev_choice_made(self, prev_choice_made: Optional[str]) -> None:
         self._prev_choice_made = prev_choice_made
 
-    def choose(self, chosen_item: str, item_is_from_list:bool=False) -> dict:
+    def make_selection(self, chosen_item: str, item_is_from_list:bool=False) -> dict:
         raise NotImplementedError
 
 
@@ -92,11 +92,11 @@ class Context:
     def prompt_info(self) -> str:
         return self._user_state.info()
 
-    def choose(self, choice: str, item_is_from_list:bool = False) -> dict:
+    def make_selection(self, choice: str, item_is_from_list:bool = False) -> dict:
         '''
         '''
         # while True:
-        choice_commited:dict = self._user_state.choose(choice, item_is_from_list = item_is_from_list)
+        choice_commited:dict = self._user_state.make_selection(choice, item_is_from_list = item_is_from_list)
             # if not choice_commited:
             #     #! TODO : to be added with error handling & reprompting
             #     break
@@ -106,10 +106,13 @@ class Context:
 
 
 class TerminalView:
+
     def show(self, quote):
         print(f'{quote}')
+
     def error(self, msg):
         print(f'Error: {msg}')
+
     def select_choice(self, prompt1:str, info:str):
         return input('Which quote number would you like to see? ')
 
@@ -123,7 +126,7 @@ class TerminalController:
                                       ChooseCategory())  #! TODO : this shold be ChooseStart
         self.view:TerminalView = TerminalView()
 
-    def setup_db(self, db_url: str = 'sqlite:///:memory:') -> Session:
+    def setup_db(self, db_url: str = 'sqlite:///:memory:') -> None:
         dal = s.DataAccessLayer(db_url)
         dal.connect()
         dal.create_session()
@@ -137,13 +140,9 @@ class TerminalController:
         #? assume that user is starting entering from top-level category
         # create context and state
         self.model._user_state = ChooseCategory()
-
-
-
-
+        # ...
         chosen_category = 'Hushallsskotsel'  #! MOCK
-        response_1 = self.model.choose(chosen_category, item_is_from_list=False)
-
+        response_1 = self.model.make_selection(chosen_category, item_is_from_list=False)
 
         # show info of what categories imply by calling context.info()
         # prompt to choose one or enter new one
@@ -169,7 +168,7 @@ class ChooseCategory(ChooseState):
             subtree[_proj_type] = [_r.project for _r in _record_records]
         return subtree
 
-    def choose(self, chosen_item: str, item_is_from_list:bool = False) -> dict:
+    def make_selection(self, chosen_item: str, item_is_from_list:bool = False) -> dict:
         # replace with own handler
         if not item_is_from_list:
             count: int = self._context.session.query(s.Category).filter(s.Category.category == chosen_item).count()
@@ -191,7 +190,7 @@ class ChooseCategory(ChooseState):
 
 
 class ChooseProjType(ChooseState):
-    '''State for choosing a category'''
+    '''State for choosing a project type'''
     def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE, prev_user_level : Optional[UserIs] = None, prev_choice_made : Optional[str] = None) -> None:
         self._context: Optional[Context] = context
         self._user_level: UserIs = user_level
@@ -202,23 +201,21 @@ class ChooseProjType(ChooseState):
         # get next display info
         subtree:dict = dict()
         for _record in self._context.session.query(s.Categorization).filter(s.Categorization.category == chosen_item):
-            _proj_type:str = getattr(_record, 'proj_type')
+            _proj_type:str = getattr(_record, 'project')
             _record_records  = self._context.session.query(s.Project).filter(s.Project.proj_type == _proj_type)
             subtree[_proj_type] = [_r.project for _r in _record_records]
         return subtree
 
-    def choose(self, chosen_item: str, item_is_from_list:bool = False) -> dict:
+    def make_selection(self, chosen_item: str, item_is_from_list:bool = False) -> dict:
         # replace with own handler
         if not item_is_from_list:
             count: int = self._context.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_item).count()
             if count == 0:  # new item
                 self._context.session.add(s.Categorization(category=self.prev_choice_made, proj_type=chosen_item))
                 self._context.session.commit()
-        # !update the state:
-        # newState = ChooseProject(self._context, user_level = UserIs.CHOOSE_PROJECT, prev_user_level = self._user_level, prev_choice_made = chosen_item)
-        # self._context.transition_to(newState)
+        newState = ChooseProject(self._context, user_level = UserIs.CHOOSE_PROJ, prev_user_level = self._user_level, prev_choice_made = chosen_item)
+        self._context.transition_to(newState)
         # get next display info
-
         if item_is_from_list:
             next_level_subtree: dict = self.subtree_info(chosen_item)
         else:
@@ -227,3 +224,58 @@ class ChooseProjType(ChooseState):
                 'filtered_next_level': next_level_subtree
         }
 
+
+class ChooseProject(ChooseState):
+    '''State for choosing a project'''
+    def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE, prev_user_level : Optional[UserIs] = None, prev_choice_made : Optional[str] = None) -> None:
+        self._context: Optional[Context] = context
+        self._user_level: UserIs = user_level
+        self._prev_user_level: Optional[UserIs] = prev_user_level
+        self._prev_choice_made: Optional[str] = prev_choice_made
+
+    def subtree_info(self, chosen_item: str) -> dict:
+        ''' get next display info for chosen_item = Project. Will need to list act_recs for the project, by querying the project_steps table
+        and using a join using that table on both the project_steps and act_recs tables :
+        ActvtyRec.a_done where ProjectPunchIn.project = project and ActvtyRec whose ActvtyRec.a_id = ProjectPunchIn.a_id '''
+        # get next display info for chosen_item = Project
+        # subtree:dict = dict()
+        # for _record in self._context.session.query(s.Project).filter(s.Project.proj_type == chosen_item):
+        #     _project:str = getattr(_record, 'project')
+        #     _record_records  = self._context.session.query(s.Project).filter(s.Project.proj_type == _proj_type)
+        #     subtree[_proj_type] = [_r.project for _r in _record_records]
+        # return subtree
+        raise NotImplementedError
+
+    def make_selection(self, chosen_item: str, item_is_from_list:bool = False) -> dict:
+        # replace with own handler
+        # raise NotImplementedError
+        if not item_is_from_list:
+            count: int = self._context.session.query(s.Project).filter(s.Project.project == chosen_item).count()
+            if count == 0:  # new item
+                self._context.session.add(s.Project(proj_type=self.prev_choice_made, project=chosen_item))
+                self._context.session.commit()
+        # update the state:
+        newState = ChooseActivity(self._context, user_level = UserIs.CHOOSE_ACTY, prev_user_level = self._user_level, prev_choice_made = chosen_item)
+        self._context.transition_to(newState)
+        # get next display info
+        if item_is_from_list:
+            next_level_subtree: dict = self.subtree_info(chosen_item)
+        else:
+            next_level_subtree = dict()
+        return {'chosen':True,
+                'filtered_next_level': next_level_subtree
+        }
+
+
+class ChooseActivity(ChooseState):
+        def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE, prev_user_level : Optional[UserIs] = None, prev_choice_made : Optional[str] = None) -> None:
+            self._context: Optional[Context] = context
+            self._user_level: UserIs = user_level
+            self._prev_user_level: Optional[UserIs] = prev_user_level
+            self._prev_choice_made: Optional[str] = prev_choice_made
+
+        def subtree_info(self, chosen_item: str) -> dict:
+            raise NotImplementedError
+
+        def make_selection(self, chosen_item: str, item_is_from_list:bool = False) -> dict:
+            raise NotImplementedError

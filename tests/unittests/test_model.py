@@ -23,7 +23,6 @@ import schema as s
 from sqlalchemy import MetaData
 
 
-
 class TestDayRecord(unittest.TestCase):
     # run once at beginning , ie prior to all tests
     @classmethod
@@ -122,48 +121,60 @@ class TestDayRecord(unittest.TestCase):
         self.assertEqual([str(_.a_done) for _ in results], ['email', 'email hatha'])
         self.assertEqual([str(_.comments) for _ in results.filter(s.ActvtyRec.a_done == 'email hatha')], ['testing'])
 
-    def test_2_model_records_category(self):
+    def test_2_model_db_commiting(self):
         '''state can be which table you are looking to populate as well as in what part of the CRUD cycle you are in ()
         user can define/choose a category, which can lead to either:
            a previous category being chosen: no new record created in db, in which case user should confirm  & next state is DEFINE_PROJTYPE
            a new category being chosen, in which case the user should confirm, new record created in db, and next state is DEFINE_PROJTYPE
            a wrong category being chosen (error message - eg if string is empty)
         '''
+        ''' tests that a record won't be added to the db if it already exists, and is added if it doesn't '''
         # Starting db:
         chosen_category = 'Hushallsskotsel'  # user input which already exists (see above in prep_db)
         self.assertEqual(self.dal.session.query(s.Category).filter(s.Category.category == chosen_category).count(), 1)
         # user input:
         user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)  # define/choose state (an enum) for the context
         context = m.Context(self.dal.session, user_state)  # create a context object with the state as an attribute
-        response_1 = context.choose(chosen_category, item_is_from_list=False)
+        response_1 = context.make_selection(chosen_category, item_is_from_list=False)
         # tests:
-        self.assertEqual(
-            self.dal.session.query(s.Category)
-            .filter(s.Category.category == chosen_category)
-            .count(),
-            1,
+        self.assertEqual(self.dal.session.query(s.Category).filter(s.Category.category == chosen_category).count(),1,
             msg="Context.choose should not throw an error from trying to record an existing given category into the db",
         )
-        self.assertEqual(
-            type(context._user_state),
-            m.ChooseProjType,
+        self.assertEqual(type(context._user_state),m.ChooseProjType,
             msg="Internal check that context's state has been updated.",
         )
-        self.assertEqual(
-            context._user_state._user_level,
-            m.UserIs.CHOOSE_PROJTYPE,
+        self.assertEqual(context._user_state._user_level,m.UserIs.CHOOSE_PROJTYPE,
             msg="Internal check that UserIs enum has been updated.",
         )
         # choose ProjType now via context
         chosen_projtype = 'Husmor_extra'
-        response_2 = context.choose(chosen_projtype, item_is_from_list=False)
-        self.assertEqual(
-            self.dal.session.query(s.Categorization)
-            .filter(s.Categorization.proj_type == chosen_projtype)
-            .count(),
-            1,
+        response_2 = context.make_selection(chosen_projtype, item_is_from_list=False)
+        self.assertEqual(self.dal.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_projtype).count(),1,
             msg="Context.choose should now record a new categorization record into the db",
         )
+        self.assertEqual(type(context._user_state),m.ChooseProject,
+            msg="Internal check that context's state has been updated.",
+        )
+        self.assertEqual(context._user_state._user_level,m.UserIs.CHOOSE_PROJ,
+            msg="Internal check that UserIs enum has been updated.",
+        )
+        # choose Project now via context
+        chosen_project = 'Borsta toalett'
+        response_3 = context.make_selection(chosen_project, item_is_from_list=False)
+        self.assertEqual(self.dal.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_projtype).count(),1,
+            msg="Context.choose should now record a new project record into the db",
+        )
+        self.assertEqual(type(context._user_state),m.ChooseActivity,
+            msg="Internal check that context's state has been updated.",
+        )
+        self.assertEqual(context._user_state._user_level,m.UserIs.CHOOSE_ACTY,
+            msg="Internal check that UserIs enum has been updated.",
+        )
+
+    @unittest.skip("skipping")
+    def test_3_prompt_displays_info(self):
+        # Starting db:
+        chosen_category = 'Hushallsskotsel'
 
     @unittest.skip("skipping")
     def test_3_choose_projectivity():
