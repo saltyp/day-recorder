@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 class UserIs(Enum):
     ''' state can be which table you are looking to populate as well as in what part of the CRUD cycle you are in '''
+    START = 0
     CHOOSE_CATEGORY = 1
     CHOOSE_PROJTYPE = 2
     CHOOSE_PROJ = 3
@@ -88,6 +89,9 @@ class Context:
     def transition_to(self, newState: ChooseState) -> None:
         self._user_state = newState
 
+    def prompt_info(self) -> str:
+        return self._user_state.info()
+
     def choose(self, choice: str, item_is_from_list:bool = False) -> dict:
         '''
         '''
@@ -111,12 +115,19 @@ class TerminalView:
 
 
 class TerminalController:
+
     def __init__(self) -> None:
-        #? should this initiate a session ?
-        #! TODO : have the controller / model initiate the session at start
-        self.model: Context = Context(s.dal.session,
+        self.dal = s.DataAccessLayer()
+        self.session = self.setup_db()
+        self.model: Context = Context(self.session,
                                       ChooseCategory())  #! TODO : this shold be ChooseStart
         self.view:TerminalView = TerminalView()
+
+    def setup_db(self, db_url: str = 'sqlite:///:memory:') -> Session:
+        dal = s.DataAccessLayer(db_url)
+        dal.connect()
+        dal.create_session()
+        self.session =  dal.session
 
     def run(self):
         valid_input:bool = False
@@ -126,6 +137,10 @@ class TerminalController:
         #? assume that user is starting entering from top-level category
         # create context and state
         self.model._user_state = ChooseCategory()
+
+
+
+
         chosen_category = 'Hushallsskotsel'  #! MOCK
         response_1 = self.model.choose(chosen_category, item_is_from_list=False)
 
