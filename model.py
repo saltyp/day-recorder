@@ -19,7 +19,6 @@ class UserIs(Enum):
     DONE = 9
 
 
-
 class ChooseState(Protocol):
     '''Protocol for the State class
     where State describes where the user of the app "is" :
@@ -65,7 +64,17 @@ class ChooseState(Protocol):
     def prev_choice_made(self, prev_choice_made: Optional[str]) -> None:
         self._prev_choice_made = prev_choice_made
 
-    def make_selection(self, chosen_item: str, item_is_from_list:bool=False) -> dict:
+    def make_selection(self, chosen_item: dict, item_is_from_list:bool=False) -> dict:
+        ''' method which will
+            - record the choice made by the user
+            - update the state of the user
+            - return the next level of choices available to the user
+            Args:
+                chosen_item : dict : json like object with the choice made by the user:
+                            {item_name: str, [sdate, stime, etime, edate, comments]}
+            Returns:
+            Raises:
+            '''
         raise NotImplementedError
 
 
@@ -89,10 +98,11 @@ class Context:
     def transition_to(self, newState: ChooseState) -> None:
         self._user_state = newState
 
-    def prompt_info(self) -> str:
-        return self._user_state.info()
+    def prompt_info(self) -> dict:
+        pass
+        # return self._user_state.info()
 
-    def make_selection(self, choice: str, item_is_from_list:bool = False) -> dict:
+    def make_selection(self, choice: dict, item_is_from_list:bool = False) -> dict:
         '''
         '''
         # while True:
@@ -159,29 +169,33 @@ class ChooseCategory(ChooseState):
         self._prev_user_level: Optional[UserIs] = prev_user_level
         self._prev_choice_made: Optional[str] = prev_choice_made
 
-    def subtree_info(self, chosen_item: str) -> dict:
+    def subtree_info(self, chosen_item: dict) -> dict:
         # get next display info
         subtree:dict = dict()
-        for _record in self._context.session.query(s.Categorization).filter(s.Categorization.category == chosen_item):
+        for _record in self._context.session.query(s.Categorization).filter(s.Categorization.category == chosen_item['item_name']):
             _proj_type:str = getattr(_record, 'proj_type')
             _record_records  = self._context.session.query(s.Project).filter(s.Project.proj_type == _proj_type)
             subtree[_proj_type] = [_r.project for _r in _record_records]
         return subtree
 
-    def make_selection(self, chosen_item: str, item_is_from_list:bool = False) -> dict:
+    def make_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
         # replace with own handler
         if not item_is_from_list:
-            count: int = self._context.session.query(s.Category).filter(s.Category.category == chosen_item).count()
+            count: int = (
+                self._context.session.query(s.Category)
+                .filter(s.Category.category == chosen_item["item_name"])
+                .count()
+            )
             if count == 0:  # new item
-                self._context.session.add(s.Category(category=chosen_item))
+                self._context.session.add(s.Category(category=chosen_item['item_name']))
                 self._context.session.commit()
         # update the state:
-        newState = ChooseProjType(context = self._context, user_level = UserIs.CHOOSE_PROJTYPE, prev_user_level = self._user_level, prev_choice_made = chosen_item)
+        newState = ChooseProjType(context = self._context, user_level = UserIs.CHOOSE_PROJTYPE, prev_user_level = self._user_level, prev_choice_made = chosen_item['item_name'])
         self._context.transition_to(newState)
         # get next display info
 
         if item_is_from_list:
-            next_level_subtree: dict = self.subtree_info(chosen_item)
+            next_level_subtree: dict = self.subtree_info(chosen_item['item_name'])
         else:
             next_level_subtree = dict()
         return {'chosen':True,
@@ -197,27 +211,27 @@ class ChooseProjType(ChooseState):
         self._prev_user_level: Optional[UserIs] = prev_user_level
         self._prev_choice_made: Optional[str] = prev_choice_made
 
-    def subtree_info(self, chosen_item: str) -> dict:
+    def subtree_info(self, chosen_item: dict) -> dict:
         # get next display info
         subtree:dict = dict()
-        for _record in self._context.session.query(s.Categorization).filter(s.Categorization.category == chosen_item):
+        for _record in self._context.session.query(s.Categorization).filter(s.Categorization.category == chosen_item['item_name']):
             _proj_type:str = getattr(_record, 'project')
             _record_records  = self._context.session.query(s.Project).filter(s.Project.proj_type == _proj_type)
             subtree[_proj_type] = [_r.project for _r in _record_records]
         return subtree
 
-    def make_selection(self, chosen_item: str, item_is_from_list:bool = False) -> dict:
+    def make_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
         # replace with own handler
         if not item_is_from_list:
-            count: int = self._context.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_item).count()
+            count: int = self._context.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_item['item_name']).count()
             if count == 0:  # new item
-                self._context.session.add(s.Categorization(category=self.prev_choice_made, proj_type=chosen_item))
+                self._context.session.add(s.Categorization(category=self.prev_choice_made, proj_type=chosen_item['item_name']))
                 self._context.session.commit()
-        newState = ChooseProject(self._context, user_level = UserIs.CHOOSE_PROJ, prev_user_level = self._user_level, prev_choice_made = chosen_item)
+        newState = ChooseProject(self._context, user_level = UserIs.CHOOSE_PROJ, prev_user_level = self._user_level, prev_choice_made = chosen_item['item_name'])
         self._context.transition_to(newState)
         # get next display info
         if item_is_from_list:
-            next_level_subtree: dict = self.subtree_info(chosen_item)
+            next_level_subtree: dict = self.subtree_info(chosen_item['item_name'])
         else:
             next_level_subtree = dict()
         return {'chosen':True,
@@ -233,7 +247,7 @@ class ChooseProject(ChooseState):
         self._prev_user_level: Optional[UserIs] = prev_user_level
         self._prev_choice_made: Optional[str] = prev_choice_made
 
-    def subtree_info(self, chosen_item: str) -> dict:
+    def subtree_info(self, chosen_item: dict) -> dict:
         ''' get next display info for chosen_item = Project. Will need to list act_recs for the project, by querying the project_steps table
         and using a join using that table on both the project_steps and act_recs tables :
         ActvtyRec.a_done where ProjectPunchIn.project = project and ActvtyRec whose ActvtyRec.a_id = ProjectPunchIn.a_id '''
@@ -246,20 +260,20 @@ class ChooseProject(ChooseState):
         # return subtree
         raise NotImplementedError
 
-    def make_selection(self, chosen_item: str, item_is_from_list:bool = False) -> dict:
+    def make_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
         # replace with own handler
         # raise NotImplementedError
         if not item_is_from_list:
-            count: int = self._context.session.query(s.Project).filter(s.Project.project == chosen_item).count()
+            count: int = self._context.session.query(s.Project).filter(s.Project.project == chosen_item['item_name']).count()
             if count == 0:  # new item
-                self._context.session.add(s.Project(proj_type=self.prev_choice_made, project=chosen_item))
+                self._context.session.add(s.Project(proj_type=self.prev_choice_made, project=chosen_item['item_name']))
                 self._context.session.commit()
         # update the state:
-        newState = ChooseActivity(self._context, user_level = UserIs.CHOOSE_ACTY, prev_user_level = self._user_level, prev_choice_made = chosen_item)
+        newState = ChooseActivity(self._context, user_level = UserIs.CHOOSE_ACTY, prev_user_level = self._user_level, prev_choice_made = chosen_item['item_name'])
         self._context.transition_to(newState)
         # get next display info
         if item_is_from_list:
-            next_level_subtree: dict = self.subtree_info(chosen_item)
+            next_level_subtree: dict = self.subtree_info(chosen_item['item_name'])
         else:
             next_level_subtree = dict()
         return {'chosen':True,
@@ -274,8 +288,8 @@ class ChooseActivity(ChooseState):
             self._prev_user_level: Optional[UserIs] = prev_user_level
             self._prev_choice_made: Optional[str] = prev_choice_made
 
-        def subtree_info(self, chosen_item: str) -> dict:
+        def subtree_info(self, chosen_item: dict) -> dict:
             raise NotImplementedError
 
-        def make_selection(self, chosen_item: str, item_is_from_list:bool = False) -> dict:
+        def make_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
             raise NotImplementedError

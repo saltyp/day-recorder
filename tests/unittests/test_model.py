@@ -135,7 +135,7 @@ class TestDayRecord(unittest.TestCase):
         # user input:
         user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)  # define/choose state (an enum) for the context
         context = m.Context(self.dal.session, user_state)  # create a context object with the state as an attribute
-        response_1 = context.make_selection(chosen_category, item_is_from_list=False)
+        response_1 = context.make_selection({'item_name': chosen_category}, item_is_from_list=False)
         # tests:
         self.assertEqual(self.dal.session.query(s.Category).filter(s.Category.category == chosen_category).count(),1,
             msg="Context.choose should not throw an error from trying to record an existing given category into the db",
@@ -148,7 +148,7 @@ class TestDayRecord(unittest.TestCase):
         )
         # choose ProjType now via context
         chosen_projtype = 'Husmor_extra'
-        response_2 = context.make_selection(chosen_projtype, item_is_from_list=False)
+        response_2 = context.make_selection({'item_name':chosen_projtype}, item_is_from_list=False)
         self.assertEqual(self.dal.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_projtype).count(),1,
             msg="Context.choose should now record a new categorization record into the db",
         )
@@ -160,7 +160,7 @@ class TestDayRecord(unittest.TestCase):
         )
         # choose Project now via context
         chosen_project = 'Borsta toalett'
-        response_3 = context.make_selection(chosen_project, item_is_from_list=False)
+        response_3 = context.make_selection({'item_name':chosen_project}, item_is_from_list=False)
         self.assertEqual(self.dal.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_projtype).count(),1,
             msg="Context.choose should now record a new project record into the db",
         )
