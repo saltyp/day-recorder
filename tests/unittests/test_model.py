@@ -40,29 +40,39 @@ class TestDayRecord(unittest.TestCase):
     @classmethod
     def prep_db(cls, session):
         # populate db
-        d = dt.datetime.now().date()
-        st = parse('10:00').time()
-        et = parse('10:01').time()
-        acty = 'Laundry'
-        A1 = s.ActvtyRec(day=d, startt=st, endt=et, a_done=acty)
-
-        st = et
-        et = parse('10:02').time()
-        acty = 'hatha yoga'
-        A2 = s.ActvtyRec(day=d, startt=st, endt=et, a_done=acty, comments='not sweaty')
-
         cls.dal.session.add(s.Category('Hushallsskotsel'))
+        cls.dal.session.add(s.Category('Motion'))
         cls.dal.session.commit()
         cls.dal.session.add(s.Categorization(proj_type='Husmor', category='Hushallsskotsel'))
+        cls.dal.session.add(s.Categorization(proj_type='Workout', category='Motion'))
+        cls.dal.session.add(s.Categorization(proj_type='Ski', category='Motion'))
         cls.dal.session.commit()
         cls.dal.session.add(s.Project(project='Stada och Tvatta', proj_type = 'Husmor'))
-        cls.dal.session.commit()
-        cls.dal.session.add_all([A1, A2])
+        cls.dal.session.add(s.Project(project='Strength', proj_type = 'Workout'))
+        cls.dal.session.add(s.Project(project='Core', proj_type = 'Workout'))
+        cls.dal.session.add(s.Project(project='Alignment', proj_type = 'Workout'))
         cls.dal.session.commit()
 
-        a_id = cls.dal.session.query(s.ActvtyRec).filter(s.ActvtyRec.a_done == 'Laundry').one().a_id
-        punchin = s.ProjectPunchin(a_id=a_id, project='Stada och Tvatta')
-        cls.dal.session.add(punchin)
+        d = dt.datetime.now().date()
+        A1 = s.ActvtyRec(day=d, startt=parse('10:00').time(), endt=parse('10:01').time(), a_done='Laundry')
+        A2 = s.ActvtyRec(day=d, startt=parse('10:01').time(), endt=parse('10:02').time(), a_done='Glute workout BWS wk1', comments='not sweaty')
+        A3 = s.ActvtyRec(day=d, startt=parse('10:05').time(), endt=parse('10:10').time(), a_done='Glutes', comments='not sweaty')
+        A4 = s.ActvtyRec(day=d, startt=parse('10:15').time(), endt=parse('10:20').time(), a_done='Upper body')
+        A5 = s.ActvtyRec(day=d, startt=parse('10:25').time(), endt=parse('10:30').time(), a_done='Diggins core')
+        A6 = s.ActvtyRec(day=d, startt=parse('10:35').time(), endt=parse('10:40').time(), a_done='Glute activation')
+        A7 = s.ActvtyRec(day=d, startt=parse('10:45').time(), endt=parse('10:45').time(), a_done='Stretching')
+        cls.dal.session.add_all([A1, A2, A3, A4, A5, A6, A7])
+        cls.dal.session.commit()
+
+        punchin1 = s.ProjectPunchin(a_id=A1.a_id, project='Stada och Tvatta')
+        punchin2 = s.ProjectPunchin(a_id=A2.a_id, project='Strength')
+        punchin3 = s.ProjectPunchin(a_id=A3.a_id, project='Strength')
+        punchin4 = s.ProjectPunchin(a_id=A4.a_id, project='Strength')
+        punchin5 = s.ProjectPunchin(a_id=A5.a_id, project='Core')
+        punchin6 = s.ProjectPunchin(a_id=A6.a_id, project='Alignment')
+        punchin7 = s.ProjectPunchin(a_id=A7.a_id, project='Alignment')
+
+        cls.dal.session.add_all([punchin1, punchin2, punchin3, punchin4, punchin5, punchin6, punchin7])
         cls.dal.session.commit()
 
     # comment out if you don't want to destroy all tables after tests run:
@@ -124,11 +134,10 @@ class TestDayRecord(unittest.TestCase):
     def test_2_model_db_commiting(self):
         '''state can be which table you are looking to populate as well as in what part of the CRUD cycle you are in ()
         user can define/choose a category, which can lead to either:
-           a previous category being chosen: no new record created in db, in which case user should confirm  & next state is DEFINE_PROJTYPE
-           a new category being chosen, in which case the user should confirm, new record created in db, and next state is DEFINE_PROJTYPE
-           a wrong category being chosen (error message - eg if string is empty)
+           (this test) a previous category being chosen: no new record created in db, in which case user should confirm  & next state is DEFINE_PROJTYPE
+           (this test) a new category being chosen, in which case the user should confirm, new record created in db, and next state is DEFINE_PROJTYPE
+           #TODO: a wrong category being chosen (error message - eg if string is empty)
         '''
-        ''' tests that a record won't be added to the db if it already exists, and is added if it doesn't '''
         # Starting db:
         chosen_category = 'Hushallsskotsel'  # user input which already exists (see above in prep_db)
         self.assertEqual(self.dal.session.query(s.Category).filter(s.Category.category == chosen_category).count(), 1)
@@ -171,20 +180,32 @@ class TestDayRecord(unittest.TestCase):
             msg="Internal check that UserIs enum has been updated.",
         )
 
-    @unittest.skip("skipping")
-    def test_3_prompt_displays_info(self):
-        # Starting db:
-        chosen_category = 'Hushallsskotsel'
+    def test_3_subtree_info(self):
+        '''
+        Given the above db state, the following should be true:
+        category subtree_info() should show:
+            Hushallsskotsel: Husmor
+            Motion: Workout, Ski
+        proj_types subtree_info(category = Motion) should show:
+            Workout: Strength, Core, Alignment
+            Ski: <None>
+        projects subtree_info(proj_type = Workout) should show:
+            Strength: Glutes, Upper body
+            Core: Diggins core
+            Alignment: Glute activation, Stretching
+        '''
+        user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)  # define/choose state (an enum) for the context
+        context = m.Context(self.dal.session, user_state)  # create a context object with the state as an attribute
+        response_1 = context.subtree_info(None)
+        self.assertEqual(response_1, {'Hushallsskotsel': ['Husmor'], 'Motion': ['Workout', 'Ski']})
 
-    @unittest.skip("skipping")
-    def test_3_choose_projectivity():
-        # Starting db:
-        pass
+        context.transition_to(m.ChooseProjType(context = context, user_level = m.UserIs.CHOOSE_PROJTYPE, prev_user_level = m.UserIs.CHOOSE_CATEGORY, prev_choice_made = 'Motion'))
+        response_2 = context.subtree_info(None)
+        self.assertEqual(response_2, {'Workout': ['Strength', 'Core', 'Alignment'], 'Ski': []})
 
-    @unittest.skip("skipping")
-    def test_4_choose_activity():
-                # Starting db:
-                pass
+        context.transition_to(m.ChooseProject(context = context, user_level = m.UserIs.CHOOSE_PROJ, prev_user_level = m.UserIs.CHOOSE_PROJTYPE, prev_choice_made = 'Workout'))
+        response_3 = context.subtree_info(None)
+        self.assertEqual(response_3, {'Strength': ['Glute workout BWS wk1', 'Glutes', 'Upper body'], 'Core': ['Diggins core'], 'Alignment': ['Glute activation', 'Stretching']})
 
     #! TODO : check that the user is prompted to confirm the choice (unless we agree that chosen_category is confirmed before choose is called)
 

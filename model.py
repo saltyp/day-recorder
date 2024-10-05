@@ -77,6 +77,21 @@ class ChooseState(Protocol):
             '''
         raise NotImplementedError
 
+    def subtree_info(self, chosen_item: Optional[dict]) -> dict:
+        ''' method which will
+            - return the next level of choices available to the user given the chosen_item (if any)
+            eg if level1 item (eg category) chosen, then return the level2 items (eg project_types) available
+                    based on the (level1, level2) (eg (category, project_type) categorization) table
+            eg if no level1 (eg category) chosen, then return the level1 and their associated level2 items (eg category: project_types) available
+            Args:
+                chosen_item : dict : json like object with the choice made by the user:
+                            {item_name: str, [sdate, stime, etime, edate, comments]}
+            Returns:
+            Raises:
+            #! TODO: get rid of chosen_item parg as this is handled by prev_choice_made
+            '''
+        raise NotImplementedError
+
 
 class ChooseHandler(Protocol):
     _next_handler: Any  # the next ChooseHandler object
@@ -113,6 +128,9 @@ class Context:
             # # controller in MVC should now query for next UserIs
             # break
         return choice_commited
+
+    def subtree_info(self, chosen_item: Optional[dict]) -> dict:
+        return self._user_state.subtree_info(chosen_item)
 
 
 class TerminalView:
@@ -169,13 +187,14 @@ class ChooseCategory(ChooseState):
         self._prev_user_level: Optional[UserIs] = prev_user_level
         self._prev_choice_made: Optional[str] = prev_choice_made
 
-    def subtree_info(self, chosen_item: dict) -> dict:
-        # get next display info
+    def subtree_info(self, chosen_item: Optional[dict]) -> dict:
         subtree:dict = dict()
-        for _record in self._context.session.query(s.Categorization).filter(s.Categorization.category == chosen_item['item_name']):
-            _proj_type:str = getattr(_record, 'proj_type')
-            _record_records  = self._context.session.query(s.Project).filter(s.Project.proj_type == _proj_type)
-            subtree[_proj_type] = [_r.project for _r in _record_records]
+        queried : Any = self._context.session.query(s.Category)
+        if chosen_item is not None:
+            queried = queried.filter(s.Category.category == chosen_item['item_name'])
+        for _record in queried:
+            _subrecords  = self._context.session.query(s.Categorization).filter(s.Categorization.category == _record.category)
+            subtree[_record.category] = [_r.proj_type for _r in _subrecords]
         return subtree
 
     def make_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
@@ -211,13 +230,15 @@ class ChooseProjType(ChooseState):
         self._prev_user_level: Optional[UserIs] = prev_user_level
         self._prev_choice_made: Optional[str] = prev_choice_made
 
-    def subtree_info(self, chosen_item: dict) -> dict:
+    def subtree_info(self, chosen_item: Optional[dict]) -> dict:
         # get next display info
         subtree:dict = dict()
-        for _record in self._context.session.query(s.Categorization).filter(s.Categorization.category == chosen_item['item_name']):
-            _proj_type:str = getattr(_record, 'project')
-            _record_records  = self._context.session.query(s.Project).filter(s.Project.proj_type == _proj_type)
-            subtree[_proj_type] = [_r.project for _r in _record_records]
+        queried : Any = self._context.session.query(s.Categorization)
+        if self.prev_choice_made is not None:
+            queried = queried.filter(s.Categorization.category == self.prev_choice_made)
+        for _record in queried:
+            _subrecords  = self._context.session.query(s.Project).filter(s.Project.proj_type == _record.proj_type)
+            subtree[_record.proj_type] = [_r.project for _r in _subrecords]
         return subtree
 
     def make_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
@@ -247,22 +268,27 @@ class ChooseProject(ChooseState):
         self._prev_user_level: Optional[UserIs] = prev_user_level
         self._prev_choice_made: Optional[str] = prev_choice_made
 
-    def subtree_info(self, chosen_item: dict) -> dict:
+    def subtree_info(self, chosen_item: Optional[dict]) -> dict:
         ''' get next display info for chosen_item = Project. Will need to list act_recs for the project, by querying the project_steps table
         and using a join using that table on both the project_steps and act_recs tables :
         ActvtyRec.a_done where ProjectPunchIn.project = project and ActvtyRec whose ActvtyRec.a_id = ProjectPunchIn.a_id '''
-        # get next display info for chosen_item = Project
-        # subtree:dict = dict()
-        # for _record in self._context.session.query(s.Project).filter(s.Project.proj_type == chosen_item):
-        #     _project:str = getattr(_record, 'project')
-        #     _record_records  = self._context.session.query(s.Project).filter(s.Project.proj_type == _proj_type)
-        #     subtree[_proj_type] = [_r.project for _r in _record_records]
-        # return subtree
-        raise NotImplementedError
+        subtree:dict = dict()
+        queried : Any = self._context.session.query(s.Project)
+        if self.prev_choice_made is not None:
+            queried = queried.filter(s.Project.proj_type == self.prev_choice_made)
+        for _record in queried:
+            _subrecords = (
+                self._context.session.query(s.ActvtyRec)
+                .join(s.ProjectPunchin, s.ActvtyRec.a_id == s.ProjectPunchin.a_id)
+                .filter(s.ProjectPunchin.project == _record.project)
+            )
+            if _subrecords.count() != 0:
+                _subrecords = _subrecords.order_by(s.ActvtyRec.a_done.asc())
+            subtree[_record.project] = [_r.a_done for _r in _subrecords]
+        return subtree
 
     def make_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
         # replace with own handler
-        # raise NotImplementedError
         if not item_is_from_list:
             count: int = self._context.session.query(s.Project).filter(s.Project.project == chosen_item['item_name']).count()
             if count == 0:  # new item
@@ -288,7 +314,7 @@ class ChooseActivity(ChooseState):
             self._prev_user_level: Optional[UserIs] = prev_user_level
             self._prev_choice_made: Optional[str] = prev_choice_made
 
-        def subtree_info(self, chosen_item: dict) -> dict:
+        def subtree_info(self, chosen_item: Optional[dict]) -> dict:
             raise NotImplementedError
 
         def make_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
