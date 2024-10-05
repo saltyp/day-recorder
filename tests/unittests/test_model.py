@@ -196,18 +196,23 @@ class TestDayRecord(unittest.TestCase):
         '''
         user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)  # define/choose state (an enum) for the context
         context = m.Context(self.dal.session, user_state)  # create a context object with the state as an attribute
-        response_1 = context.subtree_info(None)
+        response_1 = context.subtree_info()
         self.assertEqual(response_1, {'Hushallsskotsel': ['Husmor'], 'Motion': ['Workout', 'Ski']})
 
         context.transition_to(m.ChooseProjType(context = context, user_level = m.UserIs.CHOOSE_PROJTYPE, prev_user_level = m.UserIs.CHOOSE_CATEGORY, prev_choice_made = 'Motion'))
-        response_2 = context.subtree_info(None)
+        response_2 = context.subtree_info()
         self.assertEqual(response_2, {'Workout': ['Strength', 'Core', 'Alignment'], 'Ski': []})
 
         context.transition_to(m.ChooseProject(context = context, user_level = m.UserIs.CHOOSE_PROJ, prev_user_level = m.UserIs.CHOOSE_PROJTYPE, prev_choice_made = 'Workout'))
-        response_3 = context.subtree_info(None)
+        response_3 = context.subtree_info()
         self.assertEqual(response_3, {'Strength': ['Glute workout BWS wk1', 'Glutes', 'Upper body'], 'Core': ['Diggins core'], 'Alignment': ['Glute activation', 'Stretching']})
 
     #! TODO : check that the user is prompted to confirm the choice (unless we agree that chosen_category is confirmed before choose is called)
+
+    @unittest.skip("skipping")
+    def test_4_controller(self):
+        ''' tests that the controller can handle user input and return the correct response '''
+        raise NotImplementedError
 
     @unittest.skip("skipping")
     def test_4_collapse_acts(self):
