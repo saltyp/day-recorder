@@ -144,7 +144,7 @@ class TestDayRecord(unittest.TestCase):
         # user input:
         user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)  # define/choose state (an enum) for the context
         context = m.Context(self.dal.session, user_state)  # create a context object with the state as an attribute
-        response_1 = context.make_selection({'item_name': chosen_category}, item_is_from_list=False)
+        response_1 = context.commit_selection({'item_name': chosen_category}, item_is_from_list=False)
         # tests:
         self.assertEqual(self.dal.session.query(s.Category).filter(s.Category.category == chosen_category).count(),1,
             msg="Context.choose should not throw an error from trying to record an existing given category into the db",
@@ -157,7 +157,7 @@ class TestDayRecord(unittest.TestCase):
         )
         # choose ProjType now via context
         chosen_projtype = 'Husmor_extra'
-        response_2 = context.make_selection({'item_name':chosen_projtype}, item_is_from_list=False)
+        response_2 = context.commit_selection({'item_name':chosen_projtype}, item_is_from_list=False)
         self.assertEqual(self.dal.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_projtype).count(),1,
             msg="Context.choose should now record a new categorization record into the db",
         )
@@ -169,7 +169,7 @@ class TestDayRecord(unittest.TestCase):
         )
         # choose Project now via context
         chosen_project = 'Borsta toalett'
-        response_3 = context.make_selection({'item_name':chosen_project}, item_is_from_list=False)
+        response_3 = context.commit_selection({'item_name':chosen_project}, item_is_from_list=False)
         self.assertEqual(self.dal.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_projtype).count(),1,
             msg="Context.choose should now record a new project record into the db",
         )
@@ -207,15 +207,27 @@ class TestDayRecord(unittest.TestCase):
         response_3 = context.subtree_info()
         self.assertEqual(response_3, {'Strength': ['Glute workout BWS wk1', 'Glutes', 'Upper body'], 'Core': ['Diggins core'], 'Alignment': ['Glute activation', 'Stretching']})
 
-    #! TODO : check that the user is prompted to confirm the choice (unless we agree that chosen_category is confirmed before choose is called)
 
     @unittest.skip("skipping")
-    def test_4_controller(self):
+    def test_4_validate(self):
+        ''' tests that the parsing and validation of user input works as expected
+        tests that:
+        A. user input is validated:
+        - user input returning blank string is caught
+        - user input for a date and not returning a date object is caught
+        - user input for a time and not returning a time object is caught
+        '''
+
+
+
+    @unittest.skip("skipping")
+    def test_5_controller(self):
         ''' tests that the controller can handle user input and return the correct response '''
+        #! TODO : check that the user is prompted to confirm the choice (unless we agree that chosen_category is confirmed before choose is called)
         raise NotImplementedError
 
     @unittest.skip("skipping")
-    def test_4_collapse_acts(self):
+    def test_6_collapse_acts(self):
         def test_query():
             return self.dal.session.query(s.ActvtyRec).filter(s.ActvtyRec.a_done == updated_actvty_name)
 

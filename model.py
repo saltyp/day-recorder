@@ -63,7 +63,7 @@ class ChooseState(Protocol):
     def prev_choice_made(self, prev_choice_made: Optional[str]) -> None:
         self._prev_choice_made = prev_choice_made
 
-    def make_selection(self, chosen_item: dict, item_is_from_list:bool=False) -> dict:
+    def commit_selection(self, chosen_item: dict, item_is_from_list:bool=False) -> dict:
         ''' method which will
             - record the choice made by the user
             - update the state of the user
@@ -115,11 +115,11 @@ class Context:
         pass
         # return self._user_state.info()
 
-    def make_selection(self, choice: dict, item_is_from_list:bool = False) -> dict:
+    def commit_selection(self, choice: dict, item_is_from_list:bool = False) -> dict:
         '''
         '''
         # while True:
-        choice_commited:dict = self._user_state.make_selection(choice, item_is_from_list = item_is_from_list)
+        choice_commited:dict = self._user_state.commit_selection(choice, item_is_from_list = item_is_from_list)
             # if not choice_commited:
             #     #! TODO : to be added with error handling & reprompting
             #     break
@@ -168,7 +168,7 @@ class TerminalController:
         self.model._user_state = ChooseCategory()
         # ...
         chosen_category = 'Hushallsskotsel'  #! MOCK
-        response_1 = self.model.make_selection(chosen_category, item_is_from_list=False)
+        response_1 = self.model.commit_selection(chosen_category, item_is_from_list=False)
 
         # show info of what categories imply by calling context.info()
         # prompt to choose one or enter new one
@@ -193,7 +193,7 @@ class ChooseCategory(ChooseState):
             subtree[_record.category] = [_r.proj_type for _r in _subrecords]
         return subtree
 
-    def make_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
+    def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
         # replace with own handler
         if not item_is_from_list:
             count: int = (
@@ -210,7 +210,7 @@ class ChooseCategory(ChooseState):
         # get next display info
 
         if item_is_from_list:
-            next_level_subtree: dict = self.subtree_info(chosen_item['item_name'])
+            next_level_subtree: dict = self.subtree_info()
         else:
             next_level_subtree = dict()
         return {'chosen':True,
@@ -237,7 +237,7 @@ class ChooseProjType(ChooseState):
             subtree[_record.proj_type] = [_r.project for _r in _subrecords]
         return subtree
 
-    def make_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
+    def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
         # replace with own handler
         if not item_is_from_list:
             count: int = self._context.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_item['item_name']).count()
@@ -283,7 +283,7 @@ class ChooseProject(ChooseState):
             subtree[_record.project] = [_r.a_done for _r in _subrecords]
         return subtree
 
-    def make_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
+    def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
         # replace with own handler
         if not item_is_from_list:
             count: int = self._context.session.query(s.Project).filter(s.Project.project == chosen_item['item_name']).count()
@@ -313,6 +313,6 @@ class ChooseActivity(ChooseState):
         def subtree_info(self) -> dict:
             raise NotImplementedError
 
-        def make_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
+        def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
             raise NotImplementedError
 
