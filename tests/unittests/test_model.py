@@ -143,7 +143,7 @@ class TestDayRecord(unittest.TestCase):
         self.assertEqual(self.dal.session.query(s.Category).filter(s.Category.category == chosen_category).count(), 1)
         # user input:
         user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)  # define/choose state (an enum) for the context
-        context = m.Context(self.dal.session, user_state)  # create a context object with the state as an attribute
+        context = m.Context(user_state, session = self.dal.session)  # create a context object with the state as an attribute
         response_1 = context.commit_selection({'item_name': chosen_category}, item_is_from_list=False)
         # tests:
         self.assertEqual(self.dal.session.query(s.Category).filter(s.Category.category == chosen_category).count(),1,
@@ -195,7 +195,7 @@ class TestDayRecord(unittest.TestCase):
             Alignment: Glute activation, Stretching
         '''
         user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)  # define/choose state (an enum) for the context
-        context = m.Context(self.dal.session, user_state)  # create a context object with the state as an attribute
+        context = m.Context(user_state, session = self.dal.session)  # create a context object with the state as an attribute
         response_1 = context.subtree_info()
         self.assertEqual(response_1, {'Hushallsskotsel': ['Husmor'], 'Motion': ['Workout', 'Ski']})
 

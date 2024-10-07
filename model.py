@@ -110,10 +110,26 @@ class Context:
     - Model will validate the user's entered info (`validate_info`)
             *by passing the Validation methods to the controller for each item to be prompted for*
     '''
-    def __init__(self, session: Any, state: ChooseState) -> None:
+    def __init__(self, state: ChooseState, db_url : Optional[str] = None, session: Optional[Session] = None) -> None:
+        ''' Initialize the DataAccessLayer, the Context and the State
+        Pre-conditions:
+            Either the session is passed in (as a convenience),
+                or the db_url is passed in to create the session (usual practice)
+        '''
+        assert db_url is not None or session is not None, 'Either db_url or session must be passed in'
+        if session is None:
+            self.db_url = db_url
+            self.dal = s.DataAccessLayer(self.db_url)
+            self._setup_db()
+        else:
+            self.session: Session = session
         self._user_state : ChooseState = state
-        self.session: Session = session
         self._user_state.context = self  # backreference the context for the state
+
+    def _setup_db(self) -> None:
+        self.dal.connect()
+        self.dal.create_session()
+        self.session =  self.dal.session
 
     def transition_to(self, newState: ChooseState) -> None:
         self._user_state = newState
@@ -205,16 +221,8 @@ class TerminalController:
         Intitializes the DataAccessLayer, the Context and the View
         The starting state is ChooseCategory
         '''
-        self.db_url = db_url  #! TODO : this should be moved to the Model
-        self.dal = s.DataAccessLayer(self.db_url)  #! same here
-        self._setup_db()  # creates session  #! same here
-        self.model: Context = Context(self.session, ChooseCategory())  #! TODO : ? should this be another state like None or ChooseStart
+        self.model: Context = Context(ChooseCategory(), db_url)  #! TODO : ? should this be another state like None or ChooseStart
         self.view:TerminalView = TerminalView()
-
-    def _setup_db(self) -> None:
-        self.dal.connect()
-        self.dal.create_session()
-        self.session =  self.dal.session
 
     def run(self):
         valid_input:bool = False
