@@ -1,7 +1,8 @@
 from enum import Enum
 from  typing import Protocol, Any, Optional
 import schema as s
-
+from dateutil.parser import parse
+import datetime as dt
 # for type-hints
 from sqlalchemy.orm import Session
 
@@ -76,7 +77,7 @@ class ChooseState(Protocol):
             '''
         raise NotImplementedError
 
-    def subtree_info(self) -> dict:
+    def subtree_info(self) -> dict[str,list]:
         ''' method which will
             - return the next level of choices available to the user given the chosen_item (if any)
             eg if level1 item (eg category) chosen, then return the level2 items (eg project_types) available
@@ -90,19 +91,25 @@ class ChooseState(Protocol):
             '''
         raise NotImplementedError
 
-
-class ChooseHandler(Protocol):
-    _next_handler: Any  # the next ChooseHandler object
-
-    def setNext(self, next_handler: Any) -> None:
-        raise NotImplementedError
-
-    def handle(self, choice: str) -> None:
+    def prompt_to_choose(self) -> list[dict]:
+        ''' method which will
+            - return the prompt to the user to choose from the next level of choices available to the user
+            Args:
+            Returns: a list of dict, where each item in the list is a dict with the prompt and extra_info to display to user
+            Raises:
+            '''
         raise NotImplementedError
 
 
 class Context:
-    '''class which acts as Model in the MVC architecture'''
+    '''class which acts as Model in the MVC architecture
+    - Model will commit info to the db (`commit_selection`)
+    - Model will query the db for info to display to the user (eg next level of choices) (`subtree_info`)
+    - Model will transition the state of the user from one state to another (`transition_to`)
+    - Model will prompt the user for info (`prompt_info`)
+    - Model will validate the user's entered info (`validate_info`)
+            *by passing the Validation methods to the controller for each item to be prompted for*
+    '''
     def __init__(self, session: Any, state: ChooseState) -> None:
         self._user_state : ChooseState = state
         self.session: Session = session
@@ -111,9 +118,12 @@ class Context:
     def transition_to(self, newState: ChooseState) -> None:
         self._user_state = newState
 
-    def prompt_info(self) -> dict:
+    def prompt_to_choose(self) -> list[dict]:
+        return self._user_state.prompt_to_choose()
+
+    def validate_user_choice(self, user_choices: list) -> bool:
+        # return self._user_state.validate
         pass
-        # return self._user_state.info()
 
     def commit_selection(self, choice: dict, item_is_from_list:bool = False) -> dict:
         '''
@@ -127,36 +137,84 @@ class Context:
             # break
         return choice_commited
 
-    def subtree_info(self) -> dict:
+    def subtree_info(self) -> dict[str,list]:
         return self._user_state.subtree_info()
 
 
 class TerminalView:
-
     def show(self, quote):
         print(f'{quote}')
 
     def error(self, msg):
         print(f'Error: {msg}')
 
-    def select_choice(self, prompt1:str, info:str):
-        return input('Which quote number would you like to see? ')
+    def select_choice(self, prompts:list[str]):
+        user_choices: dict = dict()
+        for _prompt in prompts:
+            #! TODO : add validation for each prompt
+            user_choices[_prompt] = input(_prompt)
+        return user_choices
 
+
+class Validation:
+    @staticmethod
+    def is_valid_string(input_string:str) -> bool:
+        ''' check if input is a string and not empty '''
+        return isinstance(input_string, str) and len(input_string) > 0
+
+    @staticmethod
+    def is_valid_date(input_date:str) -> bool:
+        ''' if input is a valid date, which can then be passed to parse it, returns True
+         If not valid as ValueError raised, then False is returned '''
+        try:
+            Parser.parse_date(input_date)
+            return True
+        except ValueError:
+            return False
+
+    @staticmethod
+    def is_valid_time(input_time:str)-> bool:
+        ''' if input is a valid time, which can then be passed to parse it, returns True
+         If not valid as ValueError raised, then False is returned '''
+        try:
+            dt.datetime.strptime(input_time, '%H:%M')
+            return True
+        except ValueError:
+            return False
+class Parser:
+    @staticmethod
+    def parse_date(date_str, return_none=False):
+        if date_str != '':
+            return parse(date_str).date()
+        else:
+            if return_none:
+                return None
+            else:
+                return dt.datetime.now().date()
+
+    @staticmethod
+    def parse_time(time_str: str):
+        if time_str != '':
+            return parse(time_str).time()
+        else:
+            return dt.datetime.now().time()
 
 class TerminalController:
-
-    def __init__(self) -> None:
-        self.dal = s.DataAccessLayer()
-        self.session = self.setup_db()
-        self.model: Context = Context(self.session,
-                                      ChooseCategory())  #! TODO : this shold be ChooseStart
+    def __init__(self, db_url: str = 'sqlite:///:memory:') -> None:
+        ''' Controller in the MVC architecture
+        Intitializes the DataAccessLayer, the Context and the View
+        The starting state is ChooseCategory
+        '''
+        self.db_url = db_url  #! TODO : this should be moved to the Model
+        self.dal = s.DataAccessLayer(self.db_url)  #! same here
+        self._setup_db()  # creates session  #! same here
+        self.model: Context = Context(self.session, ChooseCategory())  #! TODO : ? should this be another state like None or ChooseStart
         self.view:TerminalView = TerminalView()
 
-    def setup_db(self, db_url: str = 'sqlite:///:memory:') -> None:
-        dal = s.DataAccessLayer(db_url)
-        dal.connect()
-        dal.create_session()
-        self.session =  dal.session
+    def _setup_db(self) -> None:
+        self.dal.connect()
+        self.dal.create_session()
+        self.session =  self.dal.session
 
     def run(self):
         valid_input:bool = False
@@ -165,27 +223,34 @@ class TerminalController:
         # if entering records:;
         #? assume that user is starting entering from top-level category
         # create context and state
-        self.model._user_state = ChooseCategory()
-        # ...
-        chosen_category = 'Hushallsskotsel'  #! MOCK
-        response_1 = self.model.commit_selection(chosen_category, item_is_from_list=False)
-
-        # show info of what categories imply by calling context.info()
-        # prompt to choose one or enter new one
-        # after validation & recording, repeat by
-        # showing info of next category, prompt to choose one or enter new one
-        pass
-
+        user_state = ChooseCategory(self.model, user_level = UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)
+        self.model.transition_to(user_state)
+        while True:
+            prompt_info = self.model.prompt_to_choose()
+            for _prompt in prompt_info:
+                self.view.show(_prompt['greeting'])
+                for _key, _value in _prompt['extra_info'].items():
+                    self.view.show(f'{_key} : {_value}')
+                user_choice: dict = self.view.select_choice(['Please enter your choice:  '])
+                commmit_response = self.model.commit_selection(user_choice, item_is_from_list=False)
+                if commmit_response['chosen']:
+                    self.view.show('Choice committed!')
+                    if self.model._user_state.user_level == UserIs.DONE:
+                        break
+                else:
+                    self.view.error('Choice not committed! Please retry')
 
 class ChooseCategory(ChooseState):
     '''State for choosing a category'''
-    def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.CHOOSE_CATEGORY, prev_user_level : Optional[UserIs] = None, prev_choice_made : Optional[str] = None) -> None:
+    def __init__(self, context: Optional[Context] = None,
+                    user_level: UserIs = UserIs.CHOOSE_CATEGORY, prev_user_level: Optional[UserIs] = None,
+                    prev_choice_made: Optional[str] = None) -> None:
         self._context: Optional[Context] = context
         self._user_level: UserIs = user_level
         self._prev_user_level: Optional[UserIs] = prev_user_level
         self._prev_choice_made: Optional[str] = prev_choice_made
 
-    def subtree_info(self) -> dict:
+    def subtree_info(self) -> dict[str,list]:
         subtree:dict = dict()
         queried : Any = self._context.session.query(s.Category)
         for _record in queried:
@@ -213,9 +278,14 @@ class ChooseCategory(ChooseState):
             next_level_subtree: dict = self.subtree_info()
         else:
             next_level_subtree = dict()
-        return {'chosen':True,
+        return {'committed':True,
                 'filtered_next_level': next_level_subtree
         }
+
+    def prompt_to_choose(self) -> list[dict]:
+        greeting:str = f'Please choose a {"category"} from the list below, or enter a new category:'
+        extra_info:dict[str,list] = self.subtree_info()
+        return [{'greeting':greeting, 'extra_info':extra_info, 'validation':Validation.is_valid_string}]
 
 
 class ChooseProjType(ChooseState):
@@ -248,12 +318,17 @@ class ChooseProjType(ChooseState):
         self._context.transition_to(newState)
         # get next display info
         if item_is_from_list:
-            next_level_subtree: dict = self.subtree_info(chosen_item['item_name'])
+            next_level_subtree: dict = self.subtree_info()
         else:
             next_level_subtree = dict()
-        return {'chosen':True,
+        return {'committed':True,
                 'filtered_next_level': next_level_subtree
         }
+
+    def prompt_to_choose(self) -> list[dict]:
+        greeting:str = f'Please choose a {"proj_type"} from the list below, or enter a new category:'
+        extra_info:dict[str,list] = self.subtree_info()
+        return [{'greeting':greeting, 'extra_info':extra_info, 'validation':Validation.is_valid_string}]
 
 
 class ChooseProject(ChooseState):
@@ -295,12 +370,17 @@ class ChooseProject(ChooseState):
         self._context.transition_to(newState)
         # get next display info
         if item_is_from_list:
-            next_level_subtree: dict = self.subtree_info(chosen_item['item_name'])
+            next_level_subtree: dict = self.subtree_info()
         else:
             next_level_subtree = dict()
-        return {'chosen':True,
+        return {'committed':True,
                 'filtered_next_level': next_level_subtree
         }
+
+    def prompt_to_choose(self) -> list[dict]:
+        greeting:str = f'Please choose a {"project"} from the list below, or enter a new category:'
+        extra_info:dict[str,list] = self.subtree_info()
+        return [{'greeting':greeting, 'extra_info':extra_info, 'validation':Validation.is_valid_string}]
 
 
 class ChooseActivity(ChooseState):
@@ -316,3 +396,12 @@ class ChooseActivity(ChooseState):
         def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
             raise NotImplementedError
 
+        def prompt_to_choose(self) -> list[dict]:
+            greeting:str = f'Please choose a {"project type"} from the list below, or enter a new category:'
+            #! greetings and prompts should be a list of dict for each item of response : eg start date, start time, end date, end time, comments
+            return [{'greeting':greeting, 'validation':Validation.is_valid_string}]
+
+
+if __name__ == '__main__':
+    app = TerminalController(db_url = 'sqlite:///day_record.db')
+    app.run()

@@ -207,17 +207,15 @@ class TestDayRecord(unittest.TestCase):
         response_3 = context.subtree_info()
         self.assertEqual(response_3, {'Strength': ['Glute workout BWS wk1', 'Glutes', 'Upper body'], 'Core': ['Diggins core'], 'Alignment': ['Glute activation', 'Stretching']})
 
-
     @unittest.skip("skipping")
     def test_4_validate(self):
         ''' tests that the parsing and validation of user input works as expected
         tests that:
-        A. user input is validated:
+        A. user input is validated (by the context):
         - user input returning blank string is caught
         - user input for a date and not returning a date object is caught
         - user input for a time and not returning a time object is caught
         '''
-
 
 
     @unittest.skip("skipping")
