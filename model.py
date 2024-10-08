@@ -5,7 +5,8 @@ from dateutil.parser import parse
 import datetime as dt
 # for type-hints
 from sqlalchemy.orm import Session
-
+# for UI completion
+import myutil as u
 class UserIs(Enum):
     ''' state can be which table you are looking to populate as well as in what part of the CRUD cycle you are in '''
     START = 0
@@ -92,12 +93,15 @@ class ChooseState(Protocol):
         raise NotImplementedError
 
     def prompt_to_choose(self) -> list[dict]:
-        ''' method which will
-            - return the prompt to the user to choose from the next level of choices available to the user
-            Args:
-            Returns: a list of dict, where each item in the list is a dict with the prompt and extra_info to display to user
-            Raises:
-            '''
+        """method which will
+        - return the prompt to the user to choose from the next level of choices available to the user
+        Args:
+        Returns: a list of dict, where each item in the list is a dict with the {'greeting',
+                    'extra_info' to display to user, 'validation_method' method to validate info,
+                    possible 'choices' to choose from (if any) }
+
+        Raises:
+        """
         raise NotImplementedError
 
 
@@ -113,7 +117,7 @@ class Context:
     def __init__(self, state: ChooseState, db_url : Optional[str] = None, session: Optional[Session] = None) -> None:
         ''' Initialize the DataAccessLayer, the Context and the State
         Pre-conditions:
-            Either the session is passed in (as a convenience),
+            Either the session is passed in (a convenience feature),
                 or the db_url is passed in to create the session (usual practice)
         '''
         assert db_url is not None or session is not None, 'Either db_url or session must be passed in'
@@ -164,10 +168,11 @@ class TerminalView:
     def error(self, msg):
         print(f'Error: {msg}')
 
-    def select_choice(self, prompts:list[str]):
+    def select_choice(self, prompts:list[str], choices: list[str]) -> dict:
         user_choices: dict = dict()
         for _prompt in prompts:
             #! TODO : add validation for each prompt
+            u.readline.set_completer(u.MyCompleter(choices).complete)
             user_choices[_prompt] = input(_prompt)
         return user_choices
 
@@ -239,7 +244,7 @@ class TerminalController:
                 self.view.show(_prompt['greeting'])
                 for _key, _value in _prompt['extra_info'].items():
                     self.view.show(f'{_key} : {_value}')
-                user_choice: dict = self.view.select_choice(['Please enter your choice:  '])
+                user_choice: dict = self.view.select_choice(['Please enter your choice:  '], choices = _prompt['choices'])
                 commmit_response = self.model.commit_selection(user_choice, item_is_from_list=False)
                 if commmit_response['chosen']:
                     self.view.show('Choice committed!')
@@ -293,7 +298,8 @@ class ChooseCategory(ChooseState):
     def prompt_to_choose(self) -> list[dict]:
         greeting:str = f'Please choose a {"category"} from the list below, or enter a new category:'
         extra_info:dict[str,list] = self.subtree_info()
-        return [{'greeting':greeting, 'extra_info':extra_info, 'validation':Validation.is_valid_string}]
+        choices = [key for key in extra_info.keys()]
+        return [{'greeting':greeting, 'extra_info':extra_info, 'choices':choices, 'validation_method':Validation.is_valid_string}]
 
 
 class ChooseProjType(ChooseState):
@@ -336,7 +342,7 @@ class ChooseProjType(ChooseState):
     def prompt_to_choose(self) -> list[dict]:
         greeting:str = f'Please choose a {"proj_type"} from the list below, or enter a new category:'
         extra_info:dict[str,list] = self.subtree_info()
-        return [{'greeting':greeting, 'extra_info':extra_info, 'validation':Validation.is_valid_string}]
+        return [{'greeting':greeting, 'extra_info':extra_info, 'validation_method':Validation.is_valid_string}]
 
 
 class ChooseProject(ChooseState):
@@ -388,7 +394,7 @@ class ChooseProject(ChooseState):
     def prompt_to_choose(self) -> list[dict]:
         greeting:str = f'Please choose a {"project"} from the list below, or enter a new category:'
         extra_info:dict[str,list] = self.subtree_info()
-        return [{'greeting':greeting, 'extra_info':extra_info, 'validation':Validation.is_valid_string}]
+        return [{'greeting':greeting, 'extra_info':extra_info, 'validation_method':Validation.is_valid_string}]
 
 
 class ChooseActivity(ChooseState):
@@ -407,7 +413,7 @@ class ChooseActivity(ChooseState):
         def prompt_to_choose(self) -> list[dict]:
             greeting:str = f'Please choose a {"project type"} from the list below, or enter a new category:'
             #! greetings and prompts should be a list of dict for each item of response : eg start date, start time, end date, end time, comments
-            return [{'greeting':greeting, 'validation':Validation.is_valid_string}]
+            return [{'greeting':greeting, 'validation_method':Validation.is_valid_string}]
 
 
 if __name__ == '__main__':
