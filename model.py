@@ -5,8 +5,7 @@ from dateutil.parser import parse
 import datetime as dt
 # for type-hints
 from sqlalchemy.orm import Session
-# for UI completion
-import myutil as u
+
 class UserIs(Enum):
     ''' state can be which table you are looking to populate as well as in what part of the CRUD cycle you are in '''
     START = 0
@@ -161,22 +160,6 @@ class Context:
         return self._user_state.subtree_info()
 
 
-class TerminalView:
-    def show(self, quote):
-        print(f'{quote}')
-
-    def error(self, msg):
-        print(f'Error: {msg}')
-
-    def select_choice(self, prompts:list[str], choices: list[str]) -> dict:
-        user_choices: dict = dict()
-        for _prompt in prompts:
-            #! TODO : add validation for each prompt
-            u.readline.set_completer(u.MyCompleter(choices).complete)
-            user_choices[_prompt] = input(_prompt)
-        return user_choices
-
-
 class Validation:
     @staticmethod
     def is_valid_string(input_string:str) -> bool:
@@ -220,38 +203,6 @@ class Parser:
         else:
             return dt.datetime.now().time()
 
-class TerminalController:
-    def __init__(self, db_url: str = 'sqlite:///:memory:') -> None:
-        ''' Controller in the MVC architecture
-        Intitializes the DataAccessLayer, the Context and the View
-        The starting state is ChooseCategory
-        '''
-        self.model: Context = Context(ChooseCategory(), db_url)  #! TODO : ? should this be another state like None or ChooseStart
-        self.view:TerminalView = TerminalView()
-
-    def run(self):
-        valid_input:bool = False
-        # while not valid_input:
-        # prompt to choose what activity to do : enter record or collapse records
-        # if entering records:;
-        #? assume that user is starting entering from top-level category
-        # create context and state
-        user_state = ChooseCategory(self.model, user_level = UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)
-        self.model.transition_to(user_state)
-        while True:
-            prompt_info = self.model.prompt_to_choose()
-            for _prompt in prompt_info:
-                self.view.show(_prompt['greeting'])
-                for _key, _value in _prompt['extra_info'].items():
-                    self.view.show(f'{_key} : {_value}')
-                user_choice: dict = self.view.select_choice(['Please enter your choice:  '], choices = _prompt['choices'])
-                commmit_response = self.model.commit_selection(user_choice, item_is_from_list=False)
-                if commmit_response['chosen']:
-                    self.view.show('Choice committed!')
-                    if self.model._user_state.user_level == UserIs.DONE:
-                        break
-                else:
-                    self.view.error('Choice not committed! Please retry')
 
 class ChooseCategory(ChooseState):
     '''State for choosing a category'''
@@ -416,6 +367,3 @@ class ChooseActivity(ChooseState):
             return [{'greeting':greeting, 'validation_method':Validation.is_valid_string}]
 
 
-if __name__ == '__main__':
-    app = TerminalController(db_url = 'sqlite:///day_record.db')
-    app.run()
