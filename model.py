@@ -31,6 +31,8 @@ class ChooseState(Protocol):
     _user_level: UserIs
     _prev_user_level: Optional[UserIs]
     _prev_choice_made: Optional[str]  #
+    #TODO : should this be moved to schema? for: ; ag: its dependent on how any input string is processed
+    input_validation: dict  # a dict giving the field name to Validator validation method for that field
 
     @property
     def context(self) -> Any:
@@ -103,6 +105,18 @@ class ChooseState(Protocol):
         """
         raise NotImplementedError
 
+    def are_choices_valid(self, user_choices: dict[str, str]) -> bool:
+        ''' Checks that the entire choice (which may include more than one field) is valid.
+        Usage: before trying to commit selection
+        Args:
+            user_choices (dict) : field_name: value input
+        '''
+        is_valid = True
+        for (_item, _user_input) in user_choices.items():
+            is_valid = is_valid and self.input_validation[_item](_user_input)
+        return is_valid
+
+
 
 class Context:
     '''class which acts as Model in the MVC architecture
@@ -140,9 +154,8 @@ class Context:
     def prompt_to_choose(self) -> list[dict]:
         return self._user_state.prompt_to_choose()
 
-    def validate_user_choice(self, user_choices: list) -> bool:
-        # return self._user_state.validate
-        pass
+    def are_choices_valid(self, user_choices: dict[str, str]) -> bool:
+        return self._user_state.are_choices_valid(user_choices)
 
     def commit_selection(self, choice: dict, item_is_from_list:bool = False) -> dict:
         '''
@@ -160,7 +173,7 @@ class Context:
         return self._user_state.subtree_info()
 
 
-class Validation:
+class Validator:
     @staticmethod
     def is_valid_string(input_string:str) -> bool:
         ''' check if input is a string and not empty '''
@@ -213,6 +226,7 @@ class ChooseCategory(ChooseState):
         self._user_level: UserIs = user_level
         self._prev_user_level: Optional[UserIs] = prev_user_level
         self._prev_choice_made: Optional[str] = prev_choice_made
+        self.input_validation: dict = {'item_name':Validator.is_valid_string}
 
     def subtree_info(self) -> dict[str,list]:
         subtree:dict = dict()
@@ -250,7 +264,7 @@ class ChooseCategory(ChooseState):
         greeting:str = f'Please choose a {"category"} from the list below, or enter a new category:'
         extra_info:dict[str,list] = self.subtree_info()
         choices = [key for key in extra_info.keys()]
-        return [{'greeting':greeting, 'extra_info':extra_info, 'choices':choices, 'validation_method':Validation.is_valid_string}]
+        return [{'greeting':greeting, 'extra_info':extra_info, 'choices':choices, 'validation_method':Validator.is_valid_string}]
 
 
 class ChooseProjType(ChooseState):
@@ -260,6 +274,7 @@ class ChooseProjType(ChooseState):
         self._user_level: UserIs = user_level
         self._prev_user_level: Optional[UserIs] = prev_user_level
         self._prev_choice_made: Optional[str] = prev_choice_made
+        self.input_validation: dict = {'item_name':Validator.is_valid_string}
 
     def subtree_info(self) -> dict:
         # get next display info
@@ -293,7 +308,7 @@ class ChooseProjType(ChooseState):
     def prompt_to_choose(self) -> list[dict]:
         greeting:str = f'Please choose a {"proj_type"} from the list below, or enter a new category:'
         extra_info:dict[str,list] = self.subtree_info()
-        return [{'greeting':greeting, 'extra_info':extra_info, 'validation_method':Validation.is_valid_string}]
+        return [{'greeting':greeting, 'extra_info':extra_info, 'validation_method':Validator.is_valid_string}]
 
 
 class ChooseProject(ChooseState):
@@ -303,6 +318,7 @@ class ChooseProject(ChooseState):
         self._user_level: UserIs = user_level
         self._prev_user_level: Optional[UserIs] = prev_user_level
         self._prev_choice_made: Optional[str] = prev_choice_made
+        self.input_validation: dict = {'item_name':Validator.is_valid_string}
 
     def subtree_info(self) -> dict:
         ''' get next display info for chosen_item = Project. Will need to list act_recs for the project, by querying the project_steps table
@@ -345,7 +361,7 @@ class ChooseProject(ChooseState):
     def prompt_to_choose(self) -> list[dict]:
         greeting:str = f'Please choose a {"project"} from the list below, or enter a new category:'
         extra_info:dict[str,list] = self.subtree_info()
-        return [{'greeting':greeting, 'extra_info':extra_info, 'validation_method':Validation.is_valid_string}]
+        return [{'greeting':greeting, 'extra_info':extra_info, 'validation_method':Validator.is_valid_string}]
 
 
 class ChooseActivity(ChooseState):
@@ -354,6 +370,7 @@ class ChooseActivity(ChooseState):
             self._user_level: UserIs = user_level
             self._prev_user_level: Optional[UserIs] = prev_user_level
             self._prev_choice_made: Optional[str] = prev_choice_made
+            self.input_validation: dict = {'item_name':Validator.is_valid_string, 'start_date':Validator.is_valid_date, 'start_time':Validator.is_valid_time, 'end_time':Validator.is_valid_time}
 
         def subtree_info(self) -> dict:
             raise NotImplementedError
@@ -364,6 +381,6 @@ class ChooseActivity(ChooseState):
         def prompt_to_choose(self) -> list[dict]:
             greeting:str = f'Please choose a {"project type"} from the list below, or enter a new category:'
             #! greetings and prompts should be a list of dict for each item of response : eg start date, start time, end date, end time, comments
-            return [{'greeting':greeting, 'validation_method':Validation.is_valid_string}]
+            return [{'greeting':greeting, 'validation_method':Validator.is_valid_string}]
 
 

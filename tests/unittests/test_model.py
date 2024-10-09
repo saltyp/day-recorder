@@ -207,7 +207,6 @@ class TestDayRecord(unittest.TestCase):
         response_3 = context.subtree_info()
         self.assertEqual(response_3, {'Strength': ['Glute workout BWS wk1', 'Glutes', 'Upper body'], 'Core': ['Diggins core'], 'Alignment': ['Glute activation', 'Stretching']})
 
-    @unittest.skip("skipping")
     def test_4_validate(self):
         ''' tests that the parsing and validation of user input works as expected
         tests that:
@@ -216,7 +215,12 @@ class TestDayRecord(unittest.TestCase):
         - user input for a date and not returning a date object is caught
         - user input for a time and not returning a time object is caught
         '''
-
+        user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)  # define/choose state (an enum) for the context
+        context = m.Context(user_state, session = self.dal.session)  # create a context object with the state as an attribute
+        user_input = 'Hushallsskotsel'  # user input which already exists (see above in prep_db)
+        self.assertTrue(context.are_choices_valid({'item_name':user_input}))
+        user_input = ''
+        self.assertFalse(context.are_choices_valid({'item_name':user_input}))
 
     @unittest.skip("skipping")
     def test_5_controller(self):
