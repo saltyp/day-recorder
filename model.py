@@ -117,7 +117,6 @@ class ChooseState(Protocol):
         return is_valid
 
 
-
 class Context:
     '''class which acts as Model in the MVC architecture
     - Model will commit info to the db (`commit_selection`)
@@ -182,7 +181,11 @@ class Validator:
     @staticmethod
     def is_valid_date(input_date:str) -> bool:
         ''' if input is a valid date, which can then be passed to parse it, returns True
-         If not valid as ValueError raised, then False is returned '''
+         If not valid as ValueError raised, then False is returned
+         OBS: coupled with Parser
+         '''
+        if input_date == '':
+            return True  # see Parser : defaults to
         try:
             Parser.parse_date(input_date)
             return True
@@ -197,17 +200,18 @@ class Validator:
             dt.datetime.strptime(input_time, '%H:%M')
             return True
         except ValueError:
-            return False
+            try:
+                dt.datetime.strptime(input_time, '%H%M')
+                return True
+            except ValueError:
+                return False
 class Parser:
     @staticmethod
-    def parse_date(date_str, return_none=False):
+    def parse_date(date_str):
         if date_str != '':
             return parse(date_str).date()
         else:
-            if return_none:
-                return None
-            else:
-                return dt.datetime.now().date()
+            return dt.datetime.now().date()
 
     @staticmethod
     def parse_time(time_str: str):
@@ -365,7 +369,8 @@ class ChooseProject(ChooseState):
 
 
 class ChooseActivity(ChooseState):
-        def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE, prev_user_level : Optional[UserIs] = None, prev_choice_made : Optional[str] = None) -> None:
+        def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE,
+                        prev_user_level : Optional[UserIs] = None, prev_choice_made : Optional[str] = None) -> None:
             self._context: Optional[Context] = context
             self._user_level: UserIs = user_level
             self._prev_user_level: Optional[UserIs] = prev_user_level

@@ -16,7 +16,7 @@ class TerminalController:
         # while not valid_input:
         # prompt to choose what activity to do : enter record or collapse records
         # if entering records:;
-        #? assume that user is starting entering from top-level category
+        # ? assume that user is starting entering from top-level category
         # create context and state
         user_state = ChooseCategory(self.model, user_level = UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)
         self.model.transition_to(user_state)

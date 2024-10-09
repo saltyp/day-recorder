@@ -222,6 +222,27 @@ class TestDayRecord(unittest.TestCase):
         user_input = ''
         self.assertFalse(context.are_choices_valid({'item_name':user_input}))
 
+        context.transition_to(m.ChooseActivity(user_level=m.UserIs.CHOOSE_ACTY))
+        user_input: dict[str,str] = {'item_name':'Core workout', 'start_date':'2024-10-09', 'start_time':'14:00', 'end_time':'14:30'}
+        self.assertTrue(context.are_choices_valid(user_input), msg = 'Standard format for date and time should be valid format.')
+        user_input: dict[str,str] = {'item_name':'Core workout', 'start_date':'20241009', 'start_time':'14:00', 'end_time':'14:30'}
+        self.assertTrue(context.are_choices_valid(user_input), msg = 'Abbreviated format for date should also be valid')
+
+        user_input: dict[str,str] = {'item_name':'Core workout', 'start_date':'20241009', 'start_time':'1400', 'end_time':'1430'}
+        self.assertTrue(context.are_choices_valid(user_input), msg = 'Abbreviated format for time without the colons should work')
+        user_input: dict[str,str] = {'item_name':'Core workout', 'start_date':'', 'start_time':'14:00', 'end_time':'14:30'}
+        self.assertTrue(context.are_choices_valid(user_input), msg = 'Empty string for start date should be accepted in order to default to todays date in Parser.')
+        # OBS : these formats work
+        # ? Should the formats be consistent : eg same format for t1 entered as for t2 ?
+        user_input: dict[str,str] = {'item_name':'Core workout', 'start_date':'', 'start_time':'14', 'end_time':'14:3'}
+        self.assertTrue(context.are_choices_valid(user_input), msg = 'These formats actually work.')
+        # .....
+        user_input: dict[str,str] = {'item_name':'Core workout', 'start_date':'202410', 'start_time':'14:00', 'end_time':'14:30'}
+        self.assertFalse(context.are_choices_valid(user_input))
+        user_input: dict[str,str] = {'item_name':'Core workout', 'start_date':'', 'start_time':'14', 'end_time':'15000'}
+        self.assertFalse(context.are_choices_valid(user_input), msg = 'Two valid=False should not give a valid=True.')
+
+
     @unittest.skip("skipping")
     def test_5_controller(self):
         ''' tests that the controller can handle user input and return the correct response '''
