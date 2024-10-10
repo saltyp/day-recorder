@@ -144,7 +144,7 @@ class TestDayRecord(unittest.TestCase):
         # user input:
         user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)  # define/choose state (an enum) for the context
         context = m.Context(user_state, session = self.dal.session)  # create a context object with the state as an attribute
-        response_1 = context.commit_selection({'item_name': chosen_category}, item_is_from_list=False)
+        response_1 = context.commit_selection({'category': chosen_category}, item_is_from_list=False)
         # tests:
         self.assertEqual(self.dal.session.query(s.Category).filter(s.Category.category == chosen_category).count(),1,
             msg="Context.choose should not throw an error from trying to record an existing given category into the db",
@@ -157,7 +157,7 @@ class TestDayRecord(unittest.TestCase):
         )
         # choose ProjType now via context
         chosen_projtype = 'Husmor_extra'
-        response_2 = context.commit_selection({'item_name':chosen_projtype}, item_is_from_list=False)
+        response_2 = context.commit_selection({'proj_type':chosen_projtype}, item_is_from_list=False)
         self.assertEqual(self.dal.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_projtype).count(),1,
             msg="Context.choose should now record a new categorization record into the db",
         )
@@ -169,7 +169,7 @@ class TestDayRecord(unittest.TestCase):
         )
         # choose Project now via context
         chosen_project = 'Borsta toalett'
-        response_3 = context.commit_selection({'item_name':chosen_project}, item_is_from_list=False)
+        response_3 = context.commit_selection({'project':chosen_project}, item_is_from_list=False)
         self.assertEqual(self.dal.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_projtype).count(),1,
             msg="Context.choose should now record a new project record into the db",
         )
@@ -179,6 +179,7 @@ class TestDayRecord(unittest.TestCase):
         self.assertEqual(context._user_state._user_level,m.UserIs.CHOOSE_ACTY,
             msg="Internal check that UserIs enum has been updated.",
         )
+        # TODO : record activity
 
     def test_3_subtree_info(self):
         '''

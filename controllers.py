@@ -1,5 +1,5 @@
 from terminal_view import TerminalView
-from model import Context, ChooseCategory, UserIs
+from model import Context, ChooseCategory, UserIs, PromptDict
 
 
 class TerminalControllerRecord:
@@ -13,27 +13,26 @@ class TerminalControllerRecord:
 
     def run(self):
         valid_input:bool = False
-        # while not valid_input:
-        # prompt to choose what activity to do : enter record or collapse records
-        # if entering records:;
         # ? assume that user is starting entering from top-level category
-        # create context and state
         user_state = ChooseCategory(self.model, user_level = UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)
         self.model.transition_to(user_state)
         while True:
-            prompt_info = self.model.prompt_to_choose()
+            prompt_info: list[PromptDict] = self.model.prompt_to_choose()
+            user_choice: dict = {}  # dict to hold all the fields to be commited
             for _prompt in prompt_info:
                 self.view.show(_prompt['greeting'])
-                for _key, _value in _prompt['extra_info'].items():
-                    self.view.show(f'{_key} : {_value}')
-                user_choice: dict = self.view.select_choice([('item_name', 'Please enter your choice:  ')], completing_choices = _prompt['choices'])
-                commmit_response = self.model.commit_selection(user_choice, item_is_from_list=False)
-                if commmit_response['chosen']:
-                    self.view.show('Choice committed!')
-                    if self.model._user_state.user_level == UserIs.DONE:
-                        break
-                else:
-                    self.view.error('Choice not committed! Please retry')
+                if _prompt['extra_info'] is not None:
+                    for _key, _value in _prompt['extra_info'].items():
+                        self.view.show(f'{_key} : {_value}')
+                user_choice[_prompt['field_name']] = self.view.select_choice('Please enter your choice:  ', completing_choices = _prompt['choices'])
+                # TODO : add validation method
+            commmit_response = self.model.commit_selection(user_choice, item_is_from_list=False)
+            if commmit_response['committed']:
+                self.view.show('Choice committed!')
+                if self.model._user_state.user_level == UserIs.DONE:
+                    break
+            else:
+                self.view.error('Choice not committed! Please retry')
 
 class TerminalControllerCleanup:
     pass
@@ -62,11 +61,11 @@ class MainController:
                 welcome_str = "\nWhat would you like to do? (Enter to exit)"
                 for i, t in enumerate(task_choices):
                     print("{}. {}".format(i + 1, t))
-                choice = self.view.select_choice([('task',welcome_str)])
-                if choice['task'] == '':
+                chosen_task = self.view.select_choice(welcome_str)
+                if chosen_task == '':
                     break
                 else:
-                    choice_int = int(choice['task'])
+                    choice_int = int(chosen_task)
                     chosen_controller = controller_choices[choice_int-1](self.db_url)
                     chosen_controller.run()
                 self.view.show("\n")

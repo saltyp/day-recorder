@@ -1,5 +1,5 @@
 from enum import Enum
-from  typing import Protocol, Any, Optional
+from  typing import Protocol, Any, Optional, TypedDict, Callable
 import schema as s
 from dateutil.parser import parse
 import datetime as dt
@@ -20,6 +20,20 @@ class UserIs(Enum):
     DONE = 9
 
 
+class PromptDict(TypedDict):
+    ''' typed dict to be used to transmit prompt info to user for user input to be committed to database'''
+    field_name: str
+    greeting: str | None
+    extra_info: dict[str,list] | None
+    choices: list[str] | None  # ? should this be list[Any]
+    validation_method:Callable[[str], bool] | None
+
+
+class CommitResponse(TypedDict):
+    '''typed dict to show the response given from commiting row to db'''
+    committed: bool
+    filtered_next_level: dict
+
 class ChooseState(Protocol):
     '''Protocol for the State class
     where State describes where the user of the app "is" :
@@ -32,6 +46,7 @@ class ChooseState(Protocol):
     _prev_user_level: Optional[UserIs]
     _prev_choice_made: Optional[str]  #
     #TODO : should this be moved to schema? for: ; ag: its dependent on how any input string is processed
+
     input_validation: dict  # a dict giving the field name to Validator validation method for that field
 
     @property
@@ -66,7 +81,7 @@ class ChooseState(Protocol):
     def prev_choice_made(self, prev_choice_made: Optional[str]) -> None:
         self._prev_choice_made = prev_choice_made
 
-    def commit_selection(self, chosen_item: dict, item_is_from_list:bool=False) -> dict:
+    def commit_selection(self, chosen_item: dict, item_is_from_list:bool=False) -> CommitResponse:
         ''' method which will
             - record the choice made by the user
             - update the state of the user
@@ -93,15 +108,18 @@ class ChooseState(Protocol):
             '''
         raise NotImplementedError
 
-    def prompt_to_choose(self) -> list[dict]:
-        """method which will
-        - return the prompt to the user to choose from the next level of choices available to the user
-        Args:
-        Returns: a list of dict, where each item in the list is a dict with the {'greeting',
-                    'extra_info' to display to user, 'validation_method' method to validate info,
+    def prompt_to_choose(self) -> list[PromptDict]:
+        """ Method which will return the prompt to the user to choose from the next level of choices available to the user
+
+        Args:    None
+        Returns: a list of dict, where each item in the list is a dict with the {'field_name' which is the key for that variable to fillin,
+                    'greeting','extra_info' to display to user, 'validation_method' method to validate info,
                     possible 'choices' to choose from (if any) }
 
         Raises:
+
+        Rationale for returning list of dict is that the controller will be agnostic of which state is called,
+            and so when self.model.prompt_to_choose is run, all of the necessary fields must be passed
         """
         raise NotImplementedError
 
@@ -150,17 +168,17 @@ class Context:
     def transition_to(self, newState: ChooseState) -> None:
         self._user_state = newState
 
-    def prompt_to_choose(self) -> list[dict]:
+    def prompt_to_choose(self) -> list[PromptDict]:
         return self._user_state.prompt_to_choose()
 
     def are_choices_valid(self, user_choices: dict[str, str]) -> bool:
         return self._user_state.are_choices_valid(user_choices)
 
-    def commit_selection(self, choice: dict, item_is_from_list:bool = False) -> dict:
+    def commit_selection(self, choice: dict, item_is_from_list:bool = False) -> CommitResponse:
         '''
         '''
         # while True:
-        choice_commited:dict = self._user_state.commit_selection(choice, item_is_from_list = item_is_from_list)
+        choice_commited:CommitResponse = self._user_state.commit_selection(choice, item_is_from_list = item_is_from_list)
             # if not choice_commited:
             #     #! TODO : to be added with error handling & reprompting
             #     break
@@ -240,19 +258,19 @@ class ChooseCategory(ChooseState):
             subtree[_record.category] = [_r.proj_type for _r in _subrecords]
         return subtree
 
-    def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
+    def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
         # replace with own handler
         if not item_is_from_list:
             count: int = (
                 self._context.session.query(s.Category)
-                .filter(s.Category.category == chosen_item["item_name"])
+                .filter(s.Category.category == chosen_item['category'])
                 .count()
             )
             if count == 0:  # new item
-                self._context.session.add(s.Category(category=chosen_item['item_name']))
+                self._context.session.add(s.Category(category=chosen_item['category']))
                 self._context.session.commit()
         # update the state:
-        newState = ChooseProjType(context = self._context, user_level = UserIs.CHOOSE_PROJTYPE, prev_user_level = self._user_level, prev_choice_made = chosen_item['item_name'])
+        newState = ChooseProjType(context = self._context, user_level = UserIs.CHOOSE_PROJTYPE, prev_user_level = self._user_level, prev_choice_made = chosen_item['category'])
         self._context.transition_to(newState)
         # get next display info
 
@@ -264,11 +282,11 @@ class ChooseCategory(ChooseState):
                 'filtered_next_level': next_level_subtree
         }
 
-    def prompt_to_choose(self) -> list[dict]:
+    def prompt_to_choose(self) -> list[PromptDict]:
         greeting:str = f'Please choose a {"category"} from the list below, or enter a new category:'
         extra_info:dict[str,list] = self.subtree_info()
         choices = [key for key in extra_info.keys()]
-        return [{'greeting':greeting, 'extra_info':extra_info, 'choices':choices, 'validation_method':Validator.is_valid_string}]
+        return [{'field_name':'category', 'greeting':greeting, 'extra_info':extra_info, 'choices':choices, 'validation_method':Validator.is_valid_string}]
 
 
 class ChooseProjType(ChooseState):
@@ -291,14 +309,14 @@ class ChooseProjType(ChooseState):
             subtree[_record.proj_type] = [_r.project for _r in _subrecords]
         return subtree
 
-    def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
+    def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
         # replace with own handler
         if not item_is_from_list:
-            count: int = self._context.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_item['item_name']).count()
+            count: int = self._context.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_item['proj_type']).count()
             if count == 0:  # new item
-                self._context.session.add(s.Categorization(category=self.prev_choice_made, proj_type=chosen_item['item_name']))
+                self._context.session.add(s.Categorization(category=self.prev_choice_made, proj_type=chosen_item['proj_type']))
                 self._context.session.commit()
-        newState = ChooseProject(self._context, user_level = UserIs.CHOOSE_PROJ, prev_user_level = self._user_level, prev_choice_made = chosen_item['item_name'])
+        newState = ChooseProject(self._context, user_level = UserIs.CHOOSE_PROJ, prev_user_level = self._user_level, prev_choice_made = chosen_item['proj_type'])
         self._context.transition_to(newState)
         # get next display info
         if item_is_from_list:
@@ -309,10 +327,12 @@ class ChooseProjType(ChooseState):
                 'filtered_next_level': next_level_subtree
         }
 
-    def prompt_to_choose(self) -> list[dict]:
+    def prompt_to_choose(self) -> list[PromptDict]:
         greeting:str = f'Please choose a {"proj_type"} from the list below, or enter a new category:'
         extra_info:dict[str,list] = self.subtree_info()
-        return [{'greeting':greeting, 'extra_info':extra_info, 'validation_method':Validator.is_valid_string}]
+        choices = [key for key in extra_info.keys()]
+        return [{'field_name':'proj_type', 'greeting':greeting, 'extra_info':extra_info,
+                 'choices':choices, 'validation_method':Validator.is_valid_string}]
 
 
 class ChooseProject(ChooseState):
@@ -343,15 +363,15 @@ class ChooseProject(ChooseState):
             subtree[_record.project] = [_r.a_done for _r in _subrecords]
         return subtree
 
-    def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
+    def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
         # replace with own handler
         if not item_is_from_list:
-            count: int = self._context.session.query(s.Project).filter(s.Project.project == chosen_item['item_name']).count()
+            count: int = self._context.session.query(s.Project).filter(s.Project.project == chosen_item['project']).count()
             if count == 0:  # new item
-                self._context.session.add(s.Project(proj_type=self.prev_choice_made, project=chosen_item['item_name']))
+                self._context.session.add(s.Project(proj_type=self.prev_choice_made, project=chosen_item['project']))
                 self._context.session.commit()
         # update the state:
-        newState = ChooseActivity(self._context, user_level = UserIs.CHOOSE_ACTY, prev_user_level = self._user_level, prev_choice_made = chosen_item['item_name'])
+        newState = ChooseActivity(self._context, user_level = UserIs.CHOOSE_ACTY, prev_user_level = self._user_level, prev_choice_made = chosen_item['project'])
         self._context.transition_to(newState)
         # get next display info
         if item_is_from_list:
@@ -362,10 +382,12 @@ class ChooseProject(ChooseState):
                 'filtered_next_level': next_level_subtree
         }
 
-    def prompt_to_choose(self) -> list[dict]:
+    def prompt_to_choose(self) -> list[PromptDict]:
         greeting:str = f'Please choose a {"project"} from the list below, or enter a new category:'
         extra_info:dict[str,list] = self.subtree_info()
-        return [{'greeting':greeting, 'extra_info':extra_info, 'validation_method':Validator.is_valid_string}]
+        choices = [key for key in extra_info.keys()]
+        return [{'field_name':'project', 'greeting':greeting, 'extra_info':extra_info,
+                 'choices':choices, 'validation_method':Validator.is_valid_string}]
 
 
 class ChooseActivity(ChooseState):
@@ -380,12 +402,12 @@ class ChooseActivity(ChooseState):
         def subtree_info(self) -> dict:
             raise NotImplementedError
 
-        def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> dict:
+        def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
             raise NotImplementedError
 
-        def prompt_to_choose(self) -> list[dict]:
+        def prompt_to_choose(self) -> list[PromptDict]:
             greeting:str = f'Please choose a {"project type"} from the list below, or enter a new category:'
             #! greetings and prompts should be a list of dict for each item of response : eg start date, start time, end date, end time, comments
-            return [{'greeting':greeting, 'validation_method':Validator.is_valid_string}]
+            return [{'field_name':'activity', 'greeting':greeting, 'validation_method':Validator.is_valid_string}]
 
 
