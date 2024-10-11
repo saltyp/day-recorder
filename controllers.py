@@ -24,15 +24,18 @@ class TerminalControllerRecord:
                 if _prompt['extra_info'] is not None:
                     for _key, _value in _prompt['extra_info'].items():
                         self.view.show(f'{_key} : {_value}')
-                user_choice[_prompt['field_name']] = self.view.select_choice('Please enter your choice:  ', completing_choices = _prompt['choices'])
+                user_choice[_prompt['field_name']] = self.view.select_choice('Please enter your choice', completing_choices = _prompt['choices'])
                 # TODO : add validation method
             commmit_response = self.model.commit_selection(user_choice, item_is_from_list=False)
-            if commmit_response['committed']:
-                self.view.show('Choice committed!')
-                if self.model._user_state.user_level == UserIs.DONE:
-                    break
+            if commmit_response['new_commit']:
+                self.view.show('New record committed...')
             else:
-                self.view.error('Choice not committed! Please retry')
+                if commmit_response['selection_noted']:
+                    self.view.show('Selection noted, no new commit as already exists..')
+                else:
+                    self.view.error('Choice not committed! Please retry')
+            if self.model._user_state.user_level == UserIs.DONE:
+                break
 
 class TerminalControllerCleanup:
     pass

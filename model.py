@@ -31,7 +31,8 @@ class PromptDict(TypedDict):
 
 class CommitResponse(TypedDict):
     '''typed dict to show the response given from commiting row to db'''
-    committed: bool
+    selection_noted: bool
+    new_commit: bool
     filtered_next_level: dict
 
 class ChooseState(Protocol):
@@ -259,7 +260,8 @@ class ChooseCategory(ChooseState):
         return subtree
 
     def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
-        # replace with own handler
+        #TODO replace with own handler
+        response: CommitResponse = {'selection_noted':False, 'new_commit': False, 'filtered_next_level': {}}
         if not item_is_from_list:
             count: int = (
                 self._context.session.query(s.Category)
@@ -269,18 +271,14 @@ class ChooseCategory(ChooseState):
             if count == 0:  # new item
                 self._context.session.add(s.Category(category=chosen_item['category']))
                 self._context.session.commit()
-        # update the state:
+                response['new_commit'] = True
         newState = ChooseProjType(context = self._context, user_level = UserIs.CHOOSE_PROJTYPE, prev_user_level = self._user_level, prev_choice_made = chosen_item['category'])
         self._context.transition_to(newState)
+        response['selection_noted'] = True
         # get next display info
-
         if item_is_from_list:
-            next_level_subtree: dict = self.subtree_info()
-        else:
-            next_level_subtree = dict()
-        return {'committed':True,
-                'filtered_next_level': next_level_subtree
-        }
+            response['filtered_next_level'] = self.subtree_info()
+        return response
 
     def prompt_to_choose(self) -> list[PromptDict]:
         greeting:str = f'Please choose a {"category"} from the list below, or enter a new category:'
@@ -310,22 +308,20 @@ class ChooseProjType(ChooseState):
         return subtree
 
     def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
-        # replace with own handler
+        response: CommitResponse = {'selection_noted':False, 'new_commit': False, 'filtered_next_level': {}}
         if not item_is_from_list:
             count: int = self._context.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_item['proj_type']).count()
             if count == 0:  # new item
                 self._context.session.add(s.Categorization(category=self.prev_choice_made, proj_type=chosen_item['proj_type']))
                 self._context.session.commit()
+                response['new_commit'] = True
         newState = ChooseProject(self._context, user_level = UserIs.CHOOSE_PROJ, prev_user_level = self._user_level, prev_choice_made = chosen_item['proj_type'])
         self._context.transition_to(newState)
+        response['selection_noted'] = True
         # get next display info
         if item_is_from_list:
-            next_level_subtree: dict = self.subtree_info()
-        else:
-            next_level_subtree = dict()
-        return {'committed':True,
-                'filtered_next_level': next_level_subtree
-        }
+            response['filtered_next_level'] = self.subtree_info()
+        return response
 
     def prompt_to_choose(self) -> list[PromptDict]:
         greeting:str = f'Please choose a {"proj_type"} from the list below, or enter a new category:'
@@ -348,6 +344,7 @@ class ChooseProject(ChooseState):
         ''' get next display info for chosen_item = Project. Will need to list act_recs for the project, by querying the project_steps table
         and using a join using that table on both the project_steps and act_recs tables :
         ActvtyRec.a_done where ProjectPunchIn.project = project and ActvtyRec whose ActvtyRec.a_id = ProjectPunchIn.a_id '''
+        #TODO : activities returned need to be made unique so don't get repeat ['Math', 'Math]
         subtree:dict = dict()
         queried : Any = self._context.session.query(s.Project)
         if self.prev_choice_made is not None:
@@ -360,27 +357,25 @@ class ChooseProject(ChooseState):
             )
             if _subrecords.count() != 0:
                 _subrecords = _subrecords.order_by(s.ActvtyRec.a_done.asc())
-            subtree[_record.project] = [_r.a_done for _r in _subrecords]
+            subtree[_record.project] = list(set([_r.a_done for _r in _subrecords]))  #TODO: make the distinct() in the query
         return subtree
 
     def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
-        # replace with own handler
+        response: CommitResponse = {'selection_noted':False, 'new_commit': False, 'filtered_next_level': {}}
         if not item_is_from_list:
             count: int = self._context.session.query(s.Project).filter(s.Project.project == chosen_item['project']).count()
             if count == 0:  # new item
                 self._context.session.add(s.Project(proj_type=self.prev_choice_made, project=chosen_item['project']))
                 self._context.session.commit()
+                response['new_commit'] = True
         # update the state:
         newState = ChooseActivity(self._context, user_level = UserIs.CHOOSE_ACTY, prev_user_level = self._user_level, prev_choice_made = chosen_item['project'])
         self._context.transition_to(newState)
+        response['selection_noted'] = True
         # get next display info
         if item_is_from_list:
-            next_level_subtree: dict = self.subtree_info()
-        else:
-            next_level_subtree = dict()
-        return {'committed':True,
-                'filtered_next_level': next_level_subtree
-        }
+            response['filtered_next_level'] = self.subtree_info()
+        return response
 
     def prompt_to_choose(self) -> list[PromptDict]:
         greeting:str = f'Please choose a {"project"} from the list below, or enter a new category:'

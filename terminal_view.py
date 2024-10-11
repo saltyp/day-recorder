@@ -13,5 +13,5 @@ class TerminalView:
         '''
         if completing_choices is not None:
             u.readline.set_completer(u.MyCompleter(completing_choices).complete)
-        user_choice = input(prompt)
+        user_choice = input(prompt+': >> ')
         return user_choice
