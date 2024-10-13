@@ -170,7 +170,7 @@ class TestDayRecord(unittest.TestCase):
         # choose Project now via context
         chosen_project = 'Borsta toalett'
         response_3 = context.commit_selection({'project':chosen_project}, item_is_from_list=False)
-        self.assertEqual(self.dal.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_projtype).count(),1,
+        self.assertEqual(self.dal.session.query(s.Project).filter(s.Project.project == chosen_project).count(),1,
             msg="Context.choose should now record a new project record into the db",
         )
         self.assertEqual(type(context._user_state),m.ChooseActivity,
@@ -181,7 +181,20 @@ class TestDayRecord(unittest.TestCase):
         )
         # choose Activity now via context
         chosen_activity: str = 'Rengor alla badrum'
-        response_3 = context.commit_selection({'activity':chosen_activity, 'sdate': '2024-10-10', 'stime':'10:00', 'etime':'10:30', 'comments':''}, item_is_from_list=False)
+        response_4 = context.commit_selection({'activity':chosen_activity, 'sdate': '2024-10-10', 'stime':'10:00', 'etime':'10:30', 'comments':''}, item_is_from_list=False)
+        self.assertEqual(response_4['new_commit'], True, "Response should be that a new commit occured.")
+        self.assertEqual(response_4['selection_noted'], True, "Response should be that a selection was made.")
+
+        queried = self.dal.session.query(s.ActvtyRec).filter(s.ActvtyRec.a_done == chosen_activity)
+        self.assertEqual(queried.count(),1,
+            msg="Context.choose should now record a new project record into the db",
+        )
+        self.assertEqual(type(context._user_state),m.ConfirmPunchin,
+            msg="Internal check that context's state has been updated.",
+        )
+        self.assertEqual(context._user_state._user_level,m.UserIs.CONFIRM_PUNCHIN,
+            msg="Internal check that UserIs enum has been updated.",
+        )
 
 
     def test_3_subtree_info(self):
@@ -203,11 +216,11 @@ class TestDayRecord(unittest.TestCase):
         response_1 = context.subtree_info()
         self.assertEqual(response_1, {'Hushallsskotsel': ['Husmor'], 'Motion': ['Ski','Workout']})
 
-        context.transition_to(m.ChooseProjType(context = context, user_level = m.UserIs.CHOOSE_PROJTYPE, prev_user_level = m.UserIs.CHOOSE_CATEGORY, prev_choice_info = 'Motion'))
+        context.transition_to(m.ChooseProjType(context = context, user_level = m.UserIs.CHOOSE_PROJTYPE, prev_user_level = m.UserIs.CHOOSE_CATEGORY, prev_choice_info = {'category':'Motion'}))
         response_2 = context.subtree_info()
         self.assertEqual(response_2, {'Workout': ['Alignment','Core', 'Strength'], 'Ski': []})
 
-        context.transition_to(m.ChooseProject(context = context, user_level = m.UserIs.CHOOSE_PROJ, prev_user_level = m.UserIs.CHOOSE_PROJTYPE, prev_choice_info = 'Workout'))
+        context.transition_to(m.ChooseProject(context = context, user_level = m.UserIs.CHOOSE_PROJ, prev_user_level = m.UserIs.CHOOSE_PROJTYPE, prev_choice_info = {'proj_type':'Workout'}))
         response_3 = context.subtree_info()
         self.assertEqual(response_3, {'Strength': ['Glute workout BWS wk1', 'Glutes', 'Upper body'], 'Core': ['Diggins core'], 'Alignment': ['Glute activation', 'Stretching']})
 
