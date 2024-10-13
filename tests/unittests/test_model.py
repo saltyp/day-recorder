@@ -142,7 +142,7 @@ class TestDayRecord(unittest.TestCase):
         chosen_category = 'Hushallsskotsel'  # user input which already exists (see above in prep_db)
         self.assertEqual(self.dal.session.query(s.Category).filter(s.Category.category == chosen_category).count(), 1)
         # user input:
-        user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)  # define/choose state (an enum) for the context
+        user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_info = None)  # define/choose state (an enum) for the context
         context = m.Context(user_state, session = self.dal.session)  # create a context object with the state as an attribute
         response_1 = context.commit_selection({'category': chosen_category}, item_is_from_list=False)
         # tests:
@@ -179,7 +179,10 @@ class TestDayRecord(unittest.TestCase):
         self.assertEqual(context._user_state._user_level,m.UserIs.CHOOSE_ACTY,
             msg="Internal check that UserIs enum has been updated.",
         )
-        # TODO : record activity
+        # choose Activity now via context
+        chosen_activity: str = 'Rengor alla badrum'
+        response_3 = context.commit_selection({'activity':chosen_activity, 'sdate': '2024-10-10', 'stime':'10:00', 'etime':'10:30', 'comments':''}, item_is_from_list=False)
+
 
     def test_3_subtree_info(self):
         '''
@@ -195,16 +198,16 @@ class TestDayRecord(unittest.TestCase):
             Core: Diggins core
             Alignment: Glute activation, Stretching
         '''
-        user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)  # define/choose state (an enum) for the context
+        user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_info = None)  # define/choose state (an enum) for the context
         context = m.Context(user_state, session = self.dal.session)  # create a context object with the state as an attribute
         response_1 = context.subtree_info()
-        self.assertEqual(response_1, {'Hushallsskotsel': ['Husmor'], 'Motion': ['Workout', 'Ski']})
+        self.assertEqual(response_1, {'Hushallsskotsel': ['Husmor'], 'Motion': ['Ski','Workout']})
 
-        context.transition_to(m.ChooseProjType(context = context, user_level = m.UserIs.CHOOSE_PROJTYPE, prev_user_level = m.UserIs.CHOOSE_CATEGORY, prev_choice_made = 'Motion'))
+        context.transition_to(m.ChooseProjType(context = context, user_level = m.UserIs.CHOOSE_PROJTYPE, prev_user_level = m.UserIs.CHOOSE_CATEGORY, prev_choice_info = 'Motion'))
         response_2 = context.subtree_info()
-        self.assertEqual(response_2, {'Workout': ['Strength', 'Core', 'Alignment'], 'Ski': []})
+        self.assertEqual(response_2, {'Workout': ['Alignment','Core', 'Strength'], 'Ski': []})
 
-        context.transition_to(m.ChooseProject(context = context, user_level = m.UserIs.CHOOSE_PROJ, prev_user_level = m.UserIs.CHOOSE_PROJTYPE, prev_choice_made = 'Workout'))
+        context.transition_to(m.ChooseProject(context = context, user_level = m.UserIs.CHOOSE_PROJ, prev_user_level = m.UserIs.CHOOSE_PROJTYPE, prev_choice_info = 'Workout'))
         response_3 = context.subtree_info()
         self.assertEqual(response_3, {'Strength': ['Glute workout BWS wk1', 'Glutes', 'Upper body'], 'Core': ['Diggins core'], 'Alignment': ['Glute activation', 'Stretching']})
 
@@ -216,7 +219,7 @@ class TestDayRecord(unittest.TestCase):
         - user input for a date and not returning a date object is caught
         - user input for a time and not returning a time object is caught
         '''
-        user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)  # define/choose state (an enum) for the context
+        user_state = m.ChooseCategory(user_level = m.UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_info = None)  # define/choose state (an enum) for the context
         context = m.Context(user_state, session = self.dal.session)  # create a context object with the state as an attribute
         user_input = 'Hushallsskotsel'  # user input which already exists (see above in prep_db)
         self.assertTrue(context.are_choices_valid({'item_name':user_input}))

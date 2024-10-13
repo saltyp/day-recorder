@@ -14,11 +14,11 @@ class TerminalControllerRecord:
     def run(self):
         valid_input:bool = False
         # ? assume that user is starting entering from top-level category
-        user_state = ChooseCategory(self.model, user_level = UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_made = None)
+        user_state = ChooseCategory(self.model, user_level = UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_info = None)
         self.model.transition_to(user_state)
         while True:
             prompt_info: list[PromptDict] = self.model.prompt_to_choose()
-            user_choice: dict = {}  # dict to hold all the fields to be commited
+            user_choice: dict[str,str] = {}  # dict to hold all the fields to be commited
             for _prompt in prompt_info:
                 self.view.show(_prompt['greeting'])
                 if _prompt['extra_info'] is not None:

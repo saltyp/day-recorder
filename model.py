@@ -13,11 +13,9 @@ class UserIs(Enum):
     CHOOSE_PROJTYPE = 2
     CHOOSE_PROJ = 3
     CHOOSE_ACTY = 4
-    CHOOSE_START = 5
-    CHOOSE_END = 6
-    DEFINE_COMMENTS = 7
-    CONFIRM = 8
-    DONE = 9
+    CONFIRM_PUNCHIN = 5
+    CONFIRM = 6
+    DONE = 7
 
 
 class PromptDict(TypedDict):
@@ -45,8 +43,9 @@ class ChooseState(Protocol):
     _context: Any
     _user_level: UserIs
     _prev_user_level: Optional[UserIs]
-    _prev_choice_made: Optional[str]  #
+    _prev_choice_info: Optional[dict[str, Any]]  #  information about prev choice made eg {'a_id': 57, 'activity':'Picking apples', ...}
     #TODO : should this be moved to schema? for: ; ag: its dependent on how any input string is processed
+    #TODO : include ivar _choices so that next state gets updated with the existing choices
 
     input_validation: dict  # a dict giving the field name to Validator validation method for that field
 
@@ -75,12 +74,12 @@ class ChooseState(Protocol):
         self._prev_user_level = prev_user_level
 
     @property
-    def prev_choice_made(self) -> Optional[str]:
-        return self._prev_choice_made
+    def prev_choice_info(self) -> Optional[dict[str,Any]]:
+        return self._prev_choice_info
 
-    @prev_choice_made.setter
-    def prev_choice_made(self, prev_choice_made: Optional[str]) -> None:
-        self._prev_choice_made = prev_choice_made
+    @prev_choice_info.setter
+    def prev_choice_info(self, prev_choice_info: Optional[dict[str,Any]]) -> None:
+        self._prev_choice_info = prev_choice_info
 
     def subtree_info(self) -> dict[str,list]:
         ''' method which will
@@ -245,11 +244,11 @@ class ChooseCategory(ChooseState):
     '''State for choosing a category'''
     def __init__(self, context: Optional[Context] = None,
                     user_level: UserIs = UserIs.CHOOSE_CATEGORY, prev_user_level: Optional[UserIs] = None,
-                    prev_choice_made: Optional[str] = None) -> None:
+                    prev_choice_info: Optional[dict[str,Any]] = None) -> None:
         self._context: Optional[Context] = context
         self._user_level: UserIs = user_level
         self._prev_user_level: Optional[UserIs] = prev_user_level
-        self._prev_choice_made: Optional[str] = prev_choice_made
+        self._prev_choice_info: Optional[dict[str,Any]] = prev_choice_info
         self.input_validation: dict = {'item_name':Validator.is_valid_string}
 
     def subtree_info(self) -> dict[str,list]:
@@ -257,7 +256,7 @@ class ChooseCategory(ChooseState):
         queried : Any = self._context.session.query(s.Category)
         for _record in queried:
             _subrecords  = self._context.session.query(s.Categorization).filter(s.Categorization.category == _record.category)
-            subtree[_record.category] = [_r.proj_type for _r in _subrecords]
+            subtree[_record.category] = sorted([_r.proj_type for _r in _subrecords if _r.proj_type is not None])
         return subtree
 
     def prompt_to_choose(self) -> list[PromptDict]:
@@ -279,7 +278,7 @@ class ChooseCategory(ChooseState):
                 self._context.session.add(s.Category(category=chosen_item['category']))
                 self._context.session.commit()
                 response['new_commit'] = True
-        newState = ChooseProjType(context = self._context, user_level = UserIs.CHOOSE_PROJTYPE, prev_user_level = self._user_level, prev_choice_made = chosen_item['category'])
+        newState = ChooseProjType(context = self._context, user_level = UserIs.CHOOSE_PROJTYPE, prev_user_level = self._user_level, prev_choice_info = {'category': chosen_item['category']})
         self._context.transition_to(newState)
         response['selection_noted'] = True
         # get next display info
@@ -289,22 +288,22 @@ class ChooseCategory(ChooseState):
 
 class ChooseProjType(ChooseState):
     '''State for choosing a project type'''
-    def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE, prev_user_level : Optional[UserIs] = None, prev_choice_made : Optional[str] = None) -> None:
+    def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE, prev_user_level : Optional[UserIs] = None, prev_choice_info : Optional[dict[str,Any]] = None) -> None:
         self._context: Optional[Context] = context
         self._user_level: UserIs = user_level
         self._prev_user_level: Optional[UserIs] = prev_user_level
-        self._prev_choice_made: Optional[str] = prev_choice_made
+        self._prev_choice_info: Optional[dict[str,Any]] = prev_choice_info
         self.input_validation: dict = {'item_name':Validator.is_valid_string}
 
     def subtree_info(self) -> dict:
         # get next display info
         subtree:dict = dict()
         queried : Any = self._context.session.query(s.Categorization)
-        if self.prev_choice_made is not None:
-            queried = queried.filter(s.Categorization.category == self.prev_choice_made)
+        if self.prev_choice_info is not None:
+            queried = queried.filter(s.Categorization.category == self.prev_choice_info['category'])
         for _record in queried:
             _subrecords  = self._context.session.query(s.Project).filter(s.Project.proj_type == _record.proj_type)
-            subtree[_record.proj_type] = [_r.project for _r in _subrecords]
+            subtree[_record.proj_type] = sorted([_r.project for _r in _subrecords if _r.project is not None])
         return subtree
 
     def prompt_to_choose(self) -> list[PromptDict]:
@@ -319,10 +318,10 @@ class ChooseProjType(ChooseState):
         if not item_is_from_list:
             count: int = self._context.session.query(s.Categorization).filter(s.Categorization.proj_type == chosen_item['proj_type']).count()
             if count == 0:  # new item
-                self._context.session.add(s.Categorization(category=self.prev_choice_made, proj_type=chosen_item['proj_type']))
+                self._context.session.add(s.Categorization(category=self.prev_choice_info['category'], proj_type=chosen_item['proj_type']))
                 self._context.session.commit()
                 response['new_commit'] = True
-        newState = ChooseProject(self._context, user_level = UserIs.CHOOSE_PROJ, prev_user_level = self._user_level, prev_choice_made = chosen_item['proj_type'])
+        newState = ChooseProject(self._context, user_level = UserIs.CHOOSE_PROJ, prev_user_level = self._user_level, prev_choice_info = {'proj_type': chosen_item['proj_type']})
         self._context.transition_to(newState)
         response['selection_noted'] = True
         # get next display info
@@ -333,11 +332,11 @@ class ChooseProjType(ChooseState):
 
 class ChooseProject(ChooseState):
     '''State for choosing a project'''
-    def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE, prev_user_level : Optional[UserIs] = None, prev_choice_made : Optional[str] = None) -> None:
+    def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE, prev_user_level : Optional[UserIs] = None, prev_choice_info : Optional[dict[str,Any]] = None) -> None:
         self._context: Optional[Context] = context
         self._user_level: UserIs = user_level
         self._prev_user_level: Optional[UserIs] = prev_user_level
-        self._prev_choice_made: Optional[str] = prev_choice_made
+        self._prev_choice_info: Optional[dict[str,Any]] = prev_choice_info
         self.input_validation: dict = {'item_name':Validator.is_valid_string}
 
     def subtree_info(self) -> dict:
@@ -347,8 +346,8 @@ class ChooseProject(ChooseState):
         #TODO : activities returned need to be made unique so don't get repeat ['Math', 'Math]
         subtree:dict = dict()
         queried : Any = self._context.session.query(s.Project)
-        if self.prev_choice_made is not None:
-            queried = queried.filter(s.Project.proj_type == self.prev_choice_made)
+        if self.prev_choice_info is not None:
+            queried = queried.filter(s.Project.proj_type == self.prev_choice_info['proj_type'])
         for _record in queried:
             _subrecords = (
                 self._context.session.query(s.ActvtyRec)
@@ -356,8 +355,8 @@ class ChooseProject(ChooseState):
                 .filter(s.ProjectPunchin.project == _record.project)
             )
             if _subrecords.count() != 0:
-                _subrecords = _subrecords.order_by(s.ActvtyRec.a_done.asc())
-            subtree[_record.project] = list(set([_r.a_done for _r in _subrecords]))  #TODO: make the distinct() in the query
+                _subrecords = _subrecords.distinct().order_by(s.ActvtyRec.a_done.asc())
+            subtree[_record.project] = [_r.a_done for _r in _subrecords]
         return subtree
 
     def prompt_to_choose(self) -> list[PromptDict]:
@@ -372,11 +371,11 @@ class ChooseProject(ChooseState):
         if not item_is_from_list:
             count: int = self._context.session.query(s.Project).filter(s.Project.project == chosen_item['project']).count()
             if count == 0:  # new item
-                self._context.session.add(s.Project(proj_type=self.prev_choice_made, project=chosen_item['project']))
+                self._context.session.add(s.Project(proj_type=self.prev_choice_info['proj_type'], project=chosen_item['project']))
                 self._context.session.commit()
                 response['new_commit'] = True
         # update the state:
-        newState = ChooseActivity(self._context, user_level = UserIs.CHOOSE_ACTY, prev_user_level = self._user_level, prev_choice_made = chosen_item['project'])
+        newState = ChooseActivity(self._context, user_level = UserIs.CHOOSE_ACTY, prev_user_level = self._user_level, prev_choice_info = {'project':chosen_item['project']})
         self._context.transition_to(newState)
         response['selection_noted'] = True
         # get next display info
@@ -387,22 +386,73 @@ class ChooseProject(ChooseState):
 
 class ChooseActivity(ChooseState):
         def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE,
-                        prev_user_level : Optional[UserIs] = None, prev_choice_made : Optional[str] = None) -> None:
+                        prev_user_level : Optional[UserIs] = None, prev_choice_info : Optional[dict[str,Any]] = None) -> None:
             self._context: Optional[Context] = context
             self._user_level: UserIs = user_level
             self._prev_user_level: Optional[UserIs] = prev_user_level
-            self._prev_choice_made: Optional[str] = prev_choice_made
+            self._prev_choice_info: Optional[dict[str,Any]] = prev_choice_info
             self.input_validation: dict = {'item_name':Validator.is_valid_string, 'start_date':Validator.is_valid_date, 'start_time':Validator.is_valid_time, 'end_time':Validator.is_valid_time}
 
         def subtree_info(self) -> dict:
-            raise NotImplementedError
+            return dict()
 
         def prompt_to_choose(self) -> list[PromptDict]:
-            greeting:str = f'Please choose a {"project type"} from the list below, or enter a new category:'
+            prompts = list()
+            # Start date
+            greeting:str = f'Please choose a {"start date"}:'
+            prompts.append({'field_name':'sdate', 'greeting':greeting, 'extra_info':{}, 'choices':{}, 'validation_method':Validator.is_valid_date})
+            # Start time
+            greeting:str = f'Please choose a {"start time"}:'
+            prompts.append({'field_name':'stime', 'greeting':greeting, 'extra_info':{}, 'choices':{}, 'validation_method':Validator.is_valid_time})
+            # End Time
+            greeting:str = f'Please choose a {"end time"}:'
+            prompts.append({'field_name':'etime', 'greeting':greeting, 'extra_info':{}, 'choices':{}, 'validation_method':Validator.is_valid_time})
+            # Activity
+            greeting:str = f'Please choose a {"activity"}:'
+            #TODO : add choices
+            prompts.append({'field_name':'activity', 'greeting':greeting, 'extra_info':{}, 'choices':{}, 'validation_method':Validator.is_valid_string})
             #! greetings and prompts should be a list of dict for each item of response : eg start date, start time, end date, end time, comments
-            return [{'field_name':'activity', 'greeting':greeting, 'validation_method':Validator.is_valid_string}]
+            greeting:str = f'Enter any comments:'
+            prompts.append({'field_name':'comments', 'greeting':greeting, 'extra_info':{}, 'choices':{}, 'validation_method':None})
+            return prompts
+
+        def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
+            # commit activity
+            response: CommitResponse = {'selection_noted':False, 'new_commit': False, 'filtered_next_level': {}}
+            #TODO : capture intergrity errors like Unique Erros
+            # count: int = self._context.session.query(s.ActvtyRec).filter(s.ActvtyRec.day == chosen_item['sdate']).filter(s.ActvtyRec.startt == chosen_item['stime']).count()
+            #? will this default correctly to default when field is None (eg empty string )
+            day = Parser.parse_date(chosen_item['sdate'])
+            startt = Parser.parse_time(chosen_item['stime'])
+            endt = Parser.parse_time(chosen_item['etime'])
+            event_: s.ActvtyRec = s.ActvtyRec(day = day,startt = startt,endt = endt,a_done = chosen_item['activity'],comments = chosen_item['comments'])
+            self._context.session.add(event_)
+            self._context.session.commit()
+            response['new_commit'] = True
+            # get details of commmit including record id
+            # update the state:
+            newState = ConfirmPunchin(self._context, user_level = UserIs.CONFIRM_PUNCHIN, prev_user_level = self._user_level, prev_choice_info = {'a_id' : event_.a_id, 'activity' : chosen_item['activity'], 'project': self._prev_choice_info['project']})
+            self._context.transition_to(newState)
+            response['selection_noted'] = True
+            response['filtered_next_level'] = {}
+            return response
+
+
+class ConfirmPunchin(ChooseState):
+        def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE,
+                        prev_user_level : Optional[UserIs] = None, prev_choice_info : dict[str,Any]|None = None) -> None:
+            self._context: Optional[Context] = context
+            self._user_level: UserIs = user_level
+            self._prev_user_level: Optional[UserIs] = prev_user_level
+            self._prev_choice_info: dict[str,Any]|None = prev_choice_info
+            self.input_validation: dict = {}
+
+        def subtree_info(self) -> dict:
+            return dict()
+
+        def prompt_to_choose(self) -> list[PromptDict]:
+            raise NotImplementedError
 
         def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
             raise NotImplementedError
-
 
