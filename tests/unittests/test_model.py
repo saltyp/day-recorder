@@ -184,10 +184,10 @@ class TestDayRecord(unittest.TestCase):
         response_4 = context.commit_selection({'activity':chosen_activity, 'sdate': '2024-10-10', 'stime':'10:00', 'etime':'10:30', 'comments':''}, item_is_from_list=False)
         self.assertEqual(response_4['new_commit'], True, "Response should be that a new commit occured.")
         self.assertEqual(response_4['selection_noted'], True, "Response should be that a selection was made.")
-
-        queried = self.dal.session.query(s.ActvtyRec).filter(s.ActvtyRec.a_done == chosen_activity)
-        self.assertEqual(queried.count(),1,
-            msg="Context.choose should now record a new project record into the db",
+        queried4 = self.dal.session.query(s.ActvtyRec).filter(s.ActvtyRec.a_done == chosen_activity)
+        record4 = queried4.first()
+        self.assertEqual(queried4.count(),1,
+            msg="Context.choose should now record a new activity record into the db",
         )
         self.assertEqual(type(context._user_state),m.ConfirmPunchin,
             msg="Internal check that context's state has been updated.",
@@ -195,6 +195,27 @@ class TestDayRecord(unittest.TestCase):
         self.assertEqual(context._user_state._user_level,m.UserIs.CONFIRM_PUNCHIN,
             msg="Internal check that UserIs enum has been updated.",
         )
+
+        response_5 = context.commit_selection({'a_id':record4.a_id, 'project': chosen_project}, item_is_from_list=False)
+        self.assertEqual(response_5['new_commit'], True, "Response should be that a new commit occured.")
+        self.assertEqual(response_5['selection_noted'], True, "Response should be that a selection was made.")
+        queried5 = self.dal.session.query(s.ProjectPunchin).filter(s.ProjectPunchin.a_id == record4.a_id)
+        self.assertEqual(queried5.count(),1,
+            msg="Context.choose should now record a new punchin record into the db",
+        )
+        self.assertEqual(queried5.one().project,chosen_project,
+            msg="Record should show correct a_id, project pairing",
+        )
+
+        self.assertEqual(type(context._user_state),m.CleanSlate,
+            msg="Internal check that context's state has been updated.",
+        )
+        self.assertEqual(context._user_state._user_level,m.UserIs.START,
+            msg="Internal check that UserIs enum has been updated.",
+        )
+
+
+
 
 
     def test_3_subtree_info(self):
@@ -259,6 +280,10 @@ class TestDayRecord(unittest.TestCase):
         user_input: dict[str,str] = {'item_name':'Core workout', 'start_date':'', 'start_time':'14', 'end_time':'15000'}
         self.assertFalse(context.are_choices_valid(user_input), msg = 'Two valid=False should not give a valid=True.')
 
+    @unittest.skip("skipping")
+    def test_5_exc_catching(self):
+        ''' tests that exceptions are correctly caught and displayed '''
+        raise NotImplementedError
 
     @unittest.skip("skipping")
     def test_5_controller(self):

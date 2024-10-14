@@ -135,7 +135,6 @@ class ChooseState(Protocol):
         raise NotImplementedError
 
 
-
 class Context:
     '''class which acts as Model in the MVC architecture
     - Model will commit info to the db (`commit_selection`)
@@ -260,7 +259,7 @@ class ChooseCategory(ChooseState):
         return subtree
 
     def prompt_to_choose(self) -> list[PromptDict]:
-        greeting:str = f'Please choose a {"category"} from the list below, or enter a new category:'
+        greeting:str = f'\nPlease choose a {"category"} from the list below, or enter a new category:'
         extra_info:dict[str,list] = self.subtree_info()
         choices = [key for key in extra_info.keys()]
         return [{'field_name':'category', 'greeting':greeting, 'extra_info':extra_info, 'choices':choices, 'validation_method':Validator.is_valid_string}]
@@ -307,7 +306,7 @@ class ChooseProjType(ChooseState):
         return subtree
 
     def prompt_to_choose(self) -> list[PromptDict]:
-        greeting:str = f'Please choose a {"proj_type"} from the list below, or enter a new category:'
+        greeting:str = f'\nPlease choose a {"proj_type"} from the list below, or enter a new category:'
         extra_info:dict[str,list] = self.subtree_info()
         choices = [key for key in extra_info.keys()]
         return [{'field_name':'proj_type', 'greeting':greeting, 'extra_info':extra_info,
@@ -350,7 +349,7 @@ class ChooseProject(ChooseState):
             queried = queried.filter(s.Project.proj_type == self.prev_choice_info['proj_type'])
         for _record in queried:
             _subrecords = (
-                self._context.session.query(s.ActvtyRec)
+                self._context.session.query(s.ActvtyRec.a_done)
                 .join(s.ProjectPunchin, s.ActvtyRec.a_id == s.ProjectPunchin.a_id)
                 .filter(s.ProjectPunchin.project == _record.project)
             )
@@ -360,7 +359,7 @@ class ChooseProject(ChooseState):
         return subtree
 
     def prompt_to_choose(self) -> list[PromptDict]:
-        greeting:str = f'Please choose a {"project"} from the list below, or enter a new category:'
+        greeting:str = f'\nPlease choose a {"project"} from the list below, or enter a new category:'
         extra_info:dict[str,list] = self.subtree_info()
         choices = [key for key in extra_info.keys()]
         return [{'field_name':'project', 'greeting':greeting, 'extra_info':extra_info,
@@ -420,8 +419,7 @@ class ChooseActivity(ChooseState):
             # commit activity
             response: CommitResponse = {'selection_noted':False, 'new_commit': False, 'filtered_next_level': {}}
             #TODO : capture intergrity errors like Unique Erros
-            # count: int = self._context.session.query(s.ActvtyRec).filter(s.ActvtyRec.day == chosen_item['sdate']).filter(s.ActvtyRec.startt == chosen_item['stime']).count()
-            #? will this default correctly to default when field is None (eg empty string )
+            #TODO default correctly to default when field is None (eg empty string )
             day = Parser.parse_date(chosen_item['sdate'])
             startt = Parser.parse_time(chosen_item['stime'])
             endt = Parser.parse_time(chosen_item['etime'])
@@ -452,7 +450,38 @@ class ConfirmPunchin(ChooseState):
 
         def prompt_to_choose(self) -> list[PromptDict]:
             raise NotImplementedError
+            #TODO : confirm to commit punchin
 
         def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
+            # commit activity
+            response: CommitResponse = {'selection_noted':False, 'new_commit': False, 'filtered_next_level': {}}
+            record_: s.ProjectPunchin = s.ProjectPunchin(a_id = self._prev_choice_info['a_id'], project = self._prev_choice_info['project'])
+            self._context.session.add(record_)
+            self._context.session.commit()
+            response['new_commit'] = True
+            # get details of commmit including record id
+            # update the state:
+            newState = CleanSlate(self._context, user_level=UserIs.START, prev_user_level=None, prev_choice_info={})
+            self._context.transition_to(newState)
+            response['selection_noted'] = True
+            response['filtered_next_level'] = {}
+            return response
+
+class CleanSlate(ChooseState):
+        def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE,
+                        prev_user_level : Optional[UserIs] = None, prev_choice_info : dict[str,Any]|None = None) -> None:
+            self._context: Optional[Context] = context
+            self._user_level: UserIs = user_level
+            self._prev_user_level: Optional[UserIs] = prev_user_level
+            self._prev_choice_info: dict[str,Any]|None = prev_choice_info
+            self.input_validation: dict = {}
+
+        def subtree_info(self) -> dict:
+            return dict()
+
+        def prompt_to_choose(self) -> list[PromptDict]:
             raise NotImplementedError
 
+        def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
+            response: CommitResponse = {'selection_noted':False, 'new_commit': False, 'filtered_next_level': {}}
+            return response
