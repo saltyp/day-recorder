@@ -1,7 +1,10 @@
 from terminal_view import TerminalView
 from model import Context, ChooseCategory, UserIs, PromptDict
 
-
+### CONSTANTS ##########
+NO_IN_LIST_TO_SHOW = 5
+FIRST_ITEM_W = 15
+########################
 class TerminalControllerRecord:
     def __init__(self, db_url: str = 'sqlite:///:memory:') -> None:
         ''' Controller in the MVC architecture
@@ -10,6 +13,20 @@ class TerminalControllerRecord:
         '''
         self.model: Context = Context(ChooseCategory(), db_url)  #? should this be another state like None or ChooseStart
         self.view:TerminalView = TerminalView()
+
+    def pretty_format_dict(self, dict_to_be_formatted:dict[str,list[str]])->str:
+        ''' prints the dict in a column aligned way'''
+        keys_ = sorted(dict_to_be_formatted.keys())
+        return_string: str = ''
+        for _key in keys_:
+            return_string += _key +':' + (' '*(FIRST_ITEM_W-len(_key)))
+            for i,_value in enumerate(dict_to_be_formatted[_key]):
+                if i > NO_IN_LIST_TO_SHOW:
+                    break
+                return_string += _value + ', '
+            return_string += '\n'
+        return return_string
+
 
     def run(self):
         valid_input:bool = False
@@ -22,10 +39,12 @@ class TerminalControllerRecord:
             for _prompt in prompt_info:
                 self.view.show(_prompt['greeting'])
                 if _prompt['extra_info'] is not None:
-                    for _key, _value in _prompt['extra_info'].items():
-                        self.view.show(f'{_key} : {_value}')
-                user_choice[_prompt['field_name']] = self.view.select_choice('Please enter your choice', completing_choices = _prompt['choices'])
-                # TODO : add validation method
+                    self.view.show(self.pretty_format_dict(_prompt['extra_info']))
+                _user_response= self.view.select_choice('Please enter your choice', completing_choices = _prompt['choices'])
+                if _prompt['validation_method'] is not None:
+                    while not _prompt['validation_method'](_user_response):
+                        _user_response= self.view.select_choice('Invalid response. Please re-enter:', completing_choices = _prompt['choices'])
+                    user_choice[_prompt['field_name']] = _user_response
             commmit_response = self.model.commit_selection(user_choice, item_is_from_list=False)
             if commmit_response['new_commit']:
                 self.view.show('New record committed...')

@@ -214,10 +214,6 @@ class TestDayRecord(unittest.TestCase):
             msg="Internal check that UserIs enum has been updated.",
         )
 
-
-
-
-
     def test_3_subtree_info(self):
         '''
         Given the above db state, the following should be true:
