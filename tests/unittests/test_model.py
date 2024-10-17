@@ -6,8 +6,8 @@ Testing strategy in this file:
     - db errors (eg FK constraint violations)
 '''
 
-
 import unittest
+from unittest.mock import patch, Mock
 import datetime as dt
 from dateutil.parser import parse
 
@@ -19,6 +19,7 @@ sys.path.append('...') # dayrecorder/
 
 import model as m
 import schema as s
+from controllers import MainController, TerminalControllerRecord
 #for testing
 from sqlalchemy import MetaData
 
@@ -277,15 +278,52 @@ class TestDayRecord(unittest.TestCase):
         self.assertFalse(context.are_choices_valid(user_input), msg = 'Two valid=False should not give a valid=True.')
 
     @unittest.skip("skipping")
-    def test_5_exc_catching(self):
+    def test_6_exc_catching(self):
         ''' tests that exceptions are correctly caught and displayed '''
         raise NotImplementedError
 
-    @unittest.skip("skipping")
-    def test_5_controller(self):
-        ''' tests that the controller can handle user input and return the correct response '''
+    def test_5a_controller_main_exits(self) :
+        ''' tests that the controller can handle user input to exit '''
         #! TODO : check that the user is prompted to confirm the choice (unless we agree that chosen_category is confirmed before choose is called)
-        raise NotImplementedError
+        # Checks that user is prompted to choose a task, and if they enter empty string then the program exits
+        with patch('controllers.TerminalView') as MockTerminalView:
+            mock_view = MockTerminalView.return_value  # since TerminalView is a class, we need to mock its instance. Here we declare the instance
+            mock_view.select_choice.side_effect = ['']  # Simulate choosing "Record activity"
+            mock_view.show.return_value = None
+            controller = MainController(db_url='sqlite:///:memory:')
+            controller.run()
+            self.assertEqual(mock_view.select_choice.call_count, 1)
+
+    @unittest.skip("skipping")
+    def test_5b_controller_other_controllers_called(self) :
+        with patch('controllers.TerminalView') as MockTerminalView:
+            mock_view = MockTerminalView.return_value  # since TerminalView is a class, we need to mock its instance. Here we declare the instance ot be the return_value, which by default is a MagicMock
+            mock_view.select_choice.side_effect = ['1','','']  # Simulate choosing "Record activity", empty entry while in "Record Activity",etc.
+            mock_view.show.return_value = None
+            with patch('controllers.TerminalControllerRecord') as MockTerminalControllerRecord:
+                # Mock the TerminalControllerRecord instance and its view attribute
+                mock_record_controller = MockTerminalControllerRecord.return_value  # the instance
+                #
+                controller = MainController(db_url='sqlite///:memory:')
+                controller.run()
+                # Verify that correct controller instantiated and run
+                MockTerminalControllerRecord.assert_called_once_with('sqlite///:memory:')
+                mock_record_controller.run.assert_called_once()
+                self.assertEqual(MockTerminalView.call_count,2, msg='Two instances of TerminalView should be created: one for MainController, one for Controller chosen')
+                self.assertEqual(mock_view.select_choice.call_count,3, msg='Three UI prompts: one for choosing task, one for choosing activity(top-down), then choose task again.')
+
+    @unittest.skip("skipping")
+    def test_5c_controller_other_controllers_called_exit_properly(self) :
+        #! TODO : check that the user is prompted to confirm the choice (unless we agree that chosen_category is confirmed before choose is called)
+        with patch('controllers.TerminalView') as MockTerminalView:
+            mock_view = MockTerminalView.return_value  # since TerminalView is a class, we need to mock its instance
+            mock_view.select_choice.side_effect = ['1','','']  # Simulate choosing "Record activity"
+            mock_view.show.return_value = None
+            controller = MainController(db_url='sqlite:///:memory:')
+            controller.run()
+            self.assertEqual(mock_view.select_choice.call_count, 3)
+
+
 
     @unittest.skip("skipping")
     def test_6_collapse_acts(self):

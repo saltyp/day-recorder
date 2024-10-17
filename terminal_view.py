@@ -1,3 +1,5 @@
+#TODO: refactor as a singleton pattern given only one screen
+
 # for UI completion
 import myutil as u
 

@@ -398,13 +398,13 @@ class ChooseActivity(ChooseState):
         def prompt_to_choose(self) -> list[PromptDict]:
             prompts = list()
             # Start date
-            greeting:str = f'Please choose a {"start date"}:'
+            greeting:str = f'Please choose a {"start date"}: [today]'
             prompts.append({'field_name':'sdate', 'greeting':greeting, 'extra_info':{}, 'choices':{}, 'validation_method':Validator.is_valid_date})
             # Start time
-            greeting:str = f'Please choose a {"start time"}:'
+            greeting:str = f'Please choose a {"start time"}: [now]'
             prompts.append({'field_name':'stime', 'greeting':greeting, 'extra_info':{}, 'choices':{}, 'validation_method':Validator.is_valid_time})
             # End Time
-            greeting:str = f'Please choose a {"end time"}:'
+            greeting:str = f'Please choose a {"end time"}: [now]'
             prompts.append({'field_name':'etime', 'greeting':greeting, 'extra_info':{}, 'choices':{}, 'validation_method':Validator.is_valid_time})
             # Activity
             greeting:str = f'Please choose a {"activity"}:'
@@ -429,7 +429,9 @@ class ChooseActivity(ChooseState):
             response['new_commit'] = True
             # get details of commmit including record id
             # update the state:
-            newState = ConfirmPunchin(self._context, user_level = UserIs.CONFIRM_PUNCHIN, prev_user_level = self._user_level, prev_choice_info = {'a_id' : event_.a_id, 'activity' : chosen_item['activity'], 'project': self._prev_choice_info['project']})
+            newState = ConfirmPunchin(self._context, user_level = UserIs.CONFIRM_PUNCHIN, prev_user_level = self._user_level,
+                                       prev_choice_info = {'a_id' : event_.a_id, 'activity' : chosen_item['activity'],
+                                                           'project': self._prev_choice_info['project']})
             self._context.transition_to(newState)
             response['selection_noted'] = True
             response['filtered_next_level'] = {}

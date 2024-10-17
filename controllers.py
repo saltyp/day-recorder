@@ -43,7 +43,7 @@ class TerminalControllerRecord:
                 _user_response= self.view.select_choice('Please enter your choice', completing_choices = _prompt['choices'])
                 if _prompt['validation_method'] is not None:
                     while not _prompt['validation_method'](_user_response):
-                        _user_response= self.view.select_choice('Invalid response. Please re-enter:', completing_choices = _prompt['choices'])
+                        _user_response= self.view.select_choice('Invalid response (format/value). Please re-enter:', completing_choices = _prompt['choices'])
                     user_choice[_prompt['field_name']] = _user_response
             commmit_response = self.model.commit_selection(user_choice, item_is_from_list=False)
             if commmit_response['new_commit']:
@@ -82,7 +82,7 @@ class MainController:
             while True:
                 welcome_str = "\nWhat would you like to do? (Enter to exit)"
                 for i, t in enumerate(task_choices):
-                    print("{}. {}".format(i + 1, t))
+                    self.view.show("{}. {}".format(i + 1, t))
                 chosen_task = self.view.select_choice(welcome_str)
                 if chosen_task == '':
                     break
