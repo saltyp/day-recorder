@@ -31,12 +31,14 @@ class TerminalControllerRecord:
     def run(self):
         valid_input:bool = False
         # ? assume that user is starting entering from top-level category
+        _user_response:str = ''
         while True:
             welcome_str = "\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])"
             _chosen_task= self.view.select_choice(f'{welcome_str}')
             if _chosen_task == '':
                 break
             else:
+                #! make the below consistent with the ivar :  preferable to use ivar instead of hardcoding in state here
                 user_state = ChooseCategory(self.model, user_level = UserIs.CHOOSE_CATEGORY, prev_user_level = None, prev_choice_info = None)
                 self.model.transition_to(user_state)
                 while True:
@@ -47,10 +49,15 @@ class TerminalControllerRecord:
                         if _prompt['extra_info'] is not None:
                             self.view.show(self.pretty_format_dict(_prompt['extra_info']))
                         _user_response= self.view.select_choice('Please enter your choice', completing_choices = _prompt['choices'])
+                        #TODO : remove this hardcoding
+                        if _user_response == 'q':
+                            break
                         if _prompt['validation_method'] is not None:
                             while not _prompt['validation_method'](_user_response):
                                 _user_response= self.view.select_choice('Invalid response (format/value). Please re-enter:', completing_choices = _prompt['choices'])
                             user_choice[_prompt['field_name']] = _user_response
+                    if _user_response == 'q':
+                        break
                     commmit_response = self.model.commit_selection(user_choice, item_is_from_list=False)
                     if commmit_response['new_commit']:
                         self.view.show('New record committed...')

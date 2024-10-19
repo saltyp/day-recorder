@@ -336,9 +336,17 @@ class TestDayRecord(unittest.TestCase):
         '''
         pass
 
-    @unittest.skip("Not implemented yet")
-    def test_7_controller_user_prompted_to_confirm_new_record(self):
-        pass
+    def test_7_controller_prompts_user_to_confirm_new_record_before_committing(self):
+        # Simulate aceeding to add new category, then typing in a new category 'Foo'
+        with patch('controllers.TerminalView') as MockTerminalView:
+            new_category = 'Foo'
+            mock_view = MockTerminalView.return_value  # a Mock instance of TerminalView
+            mock_view.select_choice.side_effect = ['y',new_category,'q','']
+            mock_view.show.return_value = None
+            controller = TerminalControllerRecord(db_url='sqlite:///:memory:')
+            controller.run()
+            expected_prompt = f"Pls confirm you want to add new {'category'} {new_category}"
+            mock_view.show.assert_called_with(expected_prompt)
 
     @unittest.skip("Not implemented yet")
     def test_10_collapse_acts(self):
