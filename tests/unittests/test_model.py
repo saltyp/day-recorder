@@ -19,7 +19,7 @@ sys.path.append('...') # dayrecorder/
 
 import model as m
 import schema as s
-from controllers import MainController, TerminalControllerRecord
+from controllers import MainController, TerminalControllerRecord, TerminalView
 #for testing
 from sqlalchemy import MetaData
 
@@ -277,14 +277,13 @@ class TestDayRecord(unittest.TestCase):
         user_input: dict[str,str] = {'item_name':'Core workout', 'start_date':'', 'start_time':'14', 'end_time':'15000'}
         self.assertFalse(context.are_choices_valid(user_input), msg = 'Two valid=False should not give a valid=True.')
 
-    @unittest.skip("skipping")
+    @unittest.skip("Not implemented yet")
     def test_6_exc_catching(self):
         ''' tests that exceptions are correctly caught and displayed '''
         raise NotImplementedError
 
     def test_5a_controller_main_exits(self) :
         ''' tests that the controller can handle user input to exit '''
-        #! TODO : check that the user is prompted to confirm the choice (unless we agree that chosen_category is confirmed before choose is called)
         # Checks that user is prompted to choose a task, and if they enter empty string then the program exits
         with patch('controllers.TerminalView') as MockTerminalView:
             mock_view = MockTerminalView.return_value  # since TerminalView is a class, we need to mock its instance. Here we declare the instance
@@ -294,7 +293,6 @@ class TestDayRecord(unittest.TestCase):
             controller.run()
             self.assertEqual(mock_view.select_choice.call_count, 1)
 
-    @unittest.skip("skipping")
     def test_5b_controller_other_controllers_called(self) :
         with patch('controllers.TerminalView') as MockTerminalView:
             mock_view = MockTerminalView.return_value  # since TerminalView is a class, we need to mock its instance. Here we declare the instance ot be the return_value, which by default is a MagicMock
@@ -309,24 +307,41 @@ class TestDayRecord(unittest.TestCase):
                 # Verify that correct controller instantiated and run
                 MockTerminalControllerRecord.assert_called_once_with('sqlite///:memory:')
                 mock_record_controller.run.assert_called_once()
-                self.assertEqual(MockTerminalView.call_count,2, msg='Two instances of TerminalView should be created: one for MainController, one for Controller chosen')
-                self.assertEqual(mock_view.select_choice.call_count,3, msg='Three UI prompts: one for choosing task, one for choosing activity(top-down), then choose task again.')
+                # self.assertEqual(id(controller.view), id(controller.controller_for_chosen_task.view),msg="Singleton pattern means that same view should be used.")
+                self.assertEqual(MockTerminalView.call_count,1,
+                                 msg='As we are mocking the TerminalControllerRecord class but no the MainController, only the one TerminalView created by non-mocke MainController will be instantiated')
 
-    @unittest.skip("skipping")
     def test_5c_controller_other_controllers_called_exit_properly(self) :
         #! TODO : check that the user is prompted to confirm the choice (unless we agree that chosen_category is confirmed before choose is called)
+        # mock_config = {'select_choice.side_effect': ['1','',''], 'show.return_value': None}
         with patch('controllers.TerminalView') as MockTerminalView:
-            mock_view = MockTerminalView.return_value  # since TerminalView is a class, we need to mock its instance
-            mock_view.select_choice.side_effect = ['1','','']  # Simulate choosing "Record activity"
+            mock_view = MockTerminalView.return_value
+            mock_view.select_choice.side_effect = ['1','','']  # Simulate choosing "Record activity", empty entry while in "Record Activity",etc.
             mock_view.show.return_value = None
+            # mock_select_choice.side_effect = ['1','','']  # Simulate choosing "Record activity"
             controller = MainController(db_url='sqlite:///:memory:')
             controller.run()
-            self.assertEqual(mock_view.select_choice.call_count, 3)
+            self.assertEqual(mock_view.select_choice.call_count, 3, msg='Three UI prompts: one for choosing task, one for choosing activity(top-down), then choose task again.')
 
+    def test_5d_view_is_singleton(self) :
+        with patch.object(TerminalView, 'select_choice', side_effect = ['1','','']) as mock_select_choice:
+            main_controller = MainController(db_url='sqlite:///:memory:')
+            main_controller.run()
+            self.assertEqual(id(main_controller.view),id(main_controller.controller_for_chosen_task.view),msg='Singleton pattern means that same view should be used.')
 
+    @unittest.skip("Not implemented yet")
+    def test_6_controller_shortkey_menu_explanation(self):
+        ''' Tests that shortkey_menu works: eg in `git add -p` you have shortkey_menu "[y,n,q,a,d,j,J,g,/,s,e,?]?"
+        where if you type "?" you get the explanation of each of the shortkeys
+        '''
+        pass
 
-    @unittest.skip("skipping")
-    def test_6_collapse_acts(self):
+    @unittest.skip("Not implemented yet")
+    def test_7_controller_user_prompted_to_confirm_new_record(self):
+        pass
+
+    @unittest.skip("Not implemented yet")
+    def test_10_collapse_acts(self):
         def test_query():
             return self.dal.session.query(s.ActvtyRec).filter(s.ActvtyRec.a_done == updated_actvty_name)
 
