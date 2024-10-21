@@ -1,17 +1,23 @@
 from terminal_view import TerminalView
 from model import Context, ChooseCategory, UserIs, PromptDict
+# for type-hints
+from sqlalchemy.orm import Session
 
 ### CONSTANTS ##########
 NO_IN_LIST_TO_SHOW = 5
 FIRST_ITEM_W = 15
 ########################
 class TerminalControllerRecord:
-    def __init__(self, db_url: str = 'sqlite:///:memory:') -> None:
+    def __init__(self, db_url: str = 'sqlite:///:memory:', session: Session|None = None) -> None:
         ''' Controller in the MVC architecture
         Intitializes the DataAccessLayer, the Context and the View
         The starting state is ChooseCategory
         '''
-        self.model: Context = Context(ChooseCategory(), db_url)  #? should this be another state like None or ChooseStart
+        assert db_url is not None or session is not None, 'Either db_url or session must be passed in'
+        if session is not None:
+            self.model: Context = Context(ChooseCategory(), session=session)  #? should this be another state like None or ChooseStart
+        else:
+            self.model: Context = Context(ChooseCategory(), db_url=db_url)  #? should this be another state like None or ChooseStart
         self.view:TerminalView = TerminalView()
 
     def pretty_format_dict(self, dict_to_be_formatted:dict[str,list[str]])->str:
@@ -78,15 +84,18 @@ class MainController:
         std_prompt = "\nPlease choose the integer corresponding to task to perform (or Enter to exit): >> "
         std_farewell = "Bye-bye!"
 
-        def __init__(self, db_url: str = 'sqlite:///:memory:') -> None:
+        def __init__(self, db_url: str = 'sqlite:///:memory:', session:Session|None = None) -> None:
             ''' Controller in the MVC architecture
             Intitializes the DataAccessLayer, the Context and the View
             The starting state is ChooseCategory
             '''
+            assert db_url is not None or session is not None, 'Either db_url or session must be passed in'
+
             self.model: Context|None = None
             self.view:TerminalView = TerminalView()
             self.controller_for_chosen_task = None
             self.db_url = db_url
+            self.session = session
 
         def run(self):
             """prompt user to choose which task to do,  """
@@ -102,7 +111,11 @@ class MainController:
                     break
                 else:
                     choice_int = int(chosen_task)
-                    self.controller_for_chosen_task = controller_choices[choice_int-1](self.db_url)
+                    #TODO : figure out best place in code to connect to db with self.db_url or self.session
+                    if self.session is not None:
+                        self.controller_for_chosen_task = controller_choices[choice_int-1](session = self.session)
+                    else:
+                        self.controller_for_chosen_task = controller_choices[choice_int-1](db_url = self.db_url)
                     self.controller_for_chosen_task.run()
                 self.view.show("\n")
             self.view.show(self.std_farewell)

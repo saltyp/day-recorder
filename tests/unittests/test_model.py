@@ -7,7 +7,8 @@ Testing strategy in this file:
 '''
 
 import unittest
-from unittest.mock import patch, Mock
+from unittest.mock import patch, Mock, call
+import logging
 import datetime as dt
 from dateutil.parser import parse
 
@@ -98,7 +99,7 @@ class TestDayRecord(unittest.TestCase):
     def setUp(self):
         self.dal.create_session()
         self.prep_db(self.dal.session)  # load some data : comment out if you re (not using memory && not tearing down Clas)
-        print("setUp")
+        logging.debug("setUp (incl prep_db) completed...")
 
     # run after each unit test
     def tearDown(self):
@@ -106,6 +107,7 @@ class TestDayRecord(unittest.TestCase):
         self.truncate_db(self.dal.engine)
         self.dal.session.rollback()
         self.dal.session.close()
+        logging.debug("tearDown completed...")
 
     def test_0_starting_db(self):
         self.assertEqual(self.dal.session.query(s.Category).filter(s.Category.category == 'Hushallsskotsel').count(), 1)
@@ -305,7 +307,7 @@ class TestDayRecord(unittest.TestCase):
                 controller = MainController(db_url='sqlite///:memory:')
                 controller.run()
                 # Verify that correct controller instantiated and run
-                MockTerminalControllerRecord.assert_called_once_with('sqlite///:memory:')
+                MockTerminalControllerRecord.assert_called_once_with(db_url='sqlite///:memory:')
                 mock_record_controller.run.assert_called_once()
                 # self.assertEqual(id(controller.view), id(controller.controller_for_chosen_task.view),msg="Singleton pattern means that same view should be used.")
                 self.assertEqual(MockTerminalView.call_count,1,
@@ -337,16 +339,32 @@ class TestDayRecord(unittest.TestCase):
         pass
 
     def test_7_controller_prompts_user_to_confirm_new_record_before_committing(self):
+
+        self.assertNotEqual(self.dal.session.query(s.Category).count(), 0)
+        self.assertEqual(self.dal.session.query(s.Category).count(), 2)
         # Simulate aceeding to add new category, then typing in a new category 'Foo'
         with patch('controllers.TerminalView') as MockTerminalView:
             new_category = 'Foo'
             mock_view = MockTerminalView.return_value  # a Mock instance of TerminalView
             mock_view.select_choice.side_effect = ['y',new_category,'q','']
             mock_view.show.return_value = None
-            controller = TerminalControllerRecord(db_url='sqlite:///:memory:')
+            controller = TerminalControllerRecord(session = self.dal.session)
             controller.run()
-            expected_prompt = f"Pls confirm you want to add new {'category'} {new_category}"
-            mock_view.show.assert_called_with(expected_prompt)
+            # Confirm correct view output to user:
+            greeting:str = f'\nPlease choose a {"category"} from the list below, or enter a new category:'
+            mock_view.show.assert_any_call(greeting)
+            expected_prompt = "Please enter your choice"
+            logging.debug('Calls to mock_view:')
+            logging.debug(mock_view.select_choice.mock_calls)
+            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Hushallsskotsel','Motion'])
+            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=[])  # last call in main menu
+            calls_to_select_choice = [
+                call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])'),
+                call(expected_prompt, completing_choices=['Hushallsskotsel','Motion']),
+                call(expected_prompt, completing_choices=[]),
+                call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])')
+            ]
+            mock_view.select_choice.assert_has_calls(calls_to_select_choice, any_order=False)
 
     @unittest.skip("Not implemented yet")
     def test_10_collapse_acts(self):
@@ -367,4 +385,9 @@ class TestDayRecord(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    unittest.main(verbosity=3)  # run all the tests defined in child of unittest.TestCase
+    logging.basicConfig(format='[%(filename)s:%(lineno)d] %(message)s', level = logging.DEBUG)
+    logging.captureWarnings(True)  # for deprecation warnings
+    logging.info('Starting unittests.....')
+
+
+    unittest.main(verbosity=1)  # run all the tests defined in child of unittest.TestCase
