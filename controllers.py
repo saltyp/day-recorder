@@ -76,11 +76,11 @@ class TerminalControllerRecord:
                             if _prompt['validation_method'] is not None:
                                 while not _prompt['validation_method'](_user_response):
                                     _user_response= self.view.select_choice('Invalid response (format/value). Please re-enter:', completing_choices = _prompt['choices'])
-                                user_choice[_prompt['field_name']] = _user_response
+                            user_choice[_prompt['field_name']] = _user_response
                             break  # if come this far, then no need to reloop : break out of the while True loop
                         if _user_response == 'q':
                             break
-                    if _user_response == 'q':  # break out of for loop as rebooting
+                    if _user_response == 'q':  # break out of for loop as relooping, otherwise commit response
                         break
                     commmit_response = self.model.commit_selection(user_choice, item_is_from_list=False)
                     if commmit_response['new_commit']:
