@@ -2,16 +2,21 @@ from terminal_view import TerminalView
 from model import Context, ChooseCategory, UserIs, PromptDict
 # for type-hints
 from sqlalchemy.orm import Session
+from typing import TypedDict
 
 ### CONSTANTS ##########
 NO_IN_LIST_TO_SHOW = 5
 FIRST_ITEM_W = 15
 ########################
+
 class TerminalControllerRecord:
     def __init__(self, db_url: str = 'sqlite:///:memory:', session: Session|None = None) -> None:
         ''' Controller in the MVC architecture
         Intitializes the DataAccessLayer, the Context and the View
         The starting state is ChooseCategory
+        Attributes:
+        model: Context : the model in the MVC architecture
+        view: TerminalView : the view in the MVC architecture
         '''
         assert db_url is not None or session is not None, 'Either db_url or session must be passed in'
         if session is not None:
@@ -19,6 +24,7 @@ class TerminalControllerRecord:
         else:
             self.model: Context = Context(ChooseCategory(), db_url=db_url)  #? should this be another state like None or ChooseStart
         self.view:TerminalView = TerminalView()
+        self.view.short_keys = {"?" : "help", "q" : "quit", "l" : "list"}  # defines possible extra actions
 
     def pretty_format_dict(self, dict_to_be_formatted:dict[str,list[str]])->str:
         ''' prints the dict in a column aligned way'''
@@ -32,7 +38,6 @@ class TerminalControllerRecord:
                 return_string += _value + ', '
             return_string += '\n'
         return return_string
-
 
     def run(self):
         valid_input:bool = False
@@ -51,18 +56,31 @@ class TerminalControllerRecord:
                     prompt_info: list[PromptDict] = self.model.prompt_to_choose()
                     user_choice: dict[str,str] = {}  # dict to hold all the fields to be commited
                     for _prompt in prompt_info:
-                        self.view.show(_prompt['greeting'])
-                        if _prompt['extra_info'] is not None:
-                            self.view.show(self.pretty_format_dict(_prompt['extra_info']))
-                        _user_response= self.view.select_choice('Please enter your choice', completing_choices = _prompt['choices'])
-                        #TODO : remove this hardcoding
+                        while True:  # for relooping
+                            self.view.show(_prompt['greeting'])
+                            # if _prompt['extra_info'] is not None:
+                            #     self.view.show(self.pretty_format_dict(_prompt['extra_info']))
+                            _user_response= self.view.select_choice('Please enter your choice', completing_choices = _prompt['choices'])
+                            if _user_response in self.view.short_keys.keys():
+                                if _user_response == 'q':  # break
+                                    break
+                                if _user_response == 'l':  # show and reloop
+                                    if _prompt['extra_info'] is not None:
+                                        self.view.show(self.pretty_format_dict(_prompt['extra_info']))
+                                    else:
+                                        self.view.show('No extra info to show')
+                                    continue
+                                if _user_response == '?':  # show and reloop
+                                    self.view.show(self.view.show_shortkeys)
+                                    continue
+                            if _prompt['validation_method'] is not None:
+                                while not _prompt['validation_method'](_user_response):
+                                    _user_response= self.view.select_choice('Invalid response (format/value). Please re-enter:', completing_choices = _prompt['choices'])
+                                user_choice[_prompt['field_name']] = _user_response
+                            break  # if come this far, then no need to reloop : break out of the while True loop
                         if _user_response == 'q':
                             break
-                        if _prompt['validation_method'] is not None:
-                            while not _prompt['validation_method'](_user_response):
-                                _user_response= self.view.select_choice('Invalid response (format/value). Please re-enter:', completing_choices = _prompt['choices'])
-                            user_choice[_prompt['field_name']] = _user_response
-                    if _user_response == 'q':
+                    if _user_response == 'q':  # break out of for loop as rebooting
                         break
                     commmit_response = self.model.commit_selection(user_choice, item_is_from_list=False)
                     if commmit_response['new_commit']:

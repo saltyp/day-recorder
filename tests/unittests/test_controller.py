@@ -175,6 +175,7 @@ class TestDayRecord(unittest.TestCase):
             expected_prompt = "Please enter your choice"
             logging.debug('Calls to mock_view:')
             logging.debug(mock_view.select_choice.mock_calls)
+            mock_view.select_choice.assert_any_call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])')
             mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Hushallsskotsel','Motion'])
             mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=[])  # last call in main menu
             calls_to_select_choice = [
@@ -186,7 +187,7 @@ class TestDayRecord(unittest.TestCase):
             mock_view.select_choice.assert_has_calls(calls_to_select_choice, any_order=False)
 
     @unittest.skip("Not implemented yet")
-    def test_7_controller_prompts_user_to_confirm_new_record_before_committing(self):
+    def test_8_controller_prompts_user_to_confirm_new_record_before_committing(self):
         self.assertNotEqual(self.dal.session.query(s.Category).count(), 0)
         self.assertEqual(self.dal.session.query(s.Category).count(), 2)
         # Simulate aceeding to add new category, then typing in a new category 'Foo'

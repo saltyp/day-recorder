@@ -25,13 +25,25 @@ class SingletonMeta(type):
 
 class TerminalView(metaclass=SingletonMeta):
 
-    SHORT_KEYS = {"?" : "help", "q" : "quit", "a" : "abort", "l" : "list"}
+    def __init__(self) -> None:
+        self.__short_keys: dict[str,str] = {}  # defines possible extra actions eg {"?" : "help", "q" : "quit", "a" : "abort", "l" : "list"}
 
-    @classmethod
-    def show_shortkey_letters(cls):
-        for k in cls.SHORT_KEYS.keys():
-            print(f'{k}', end=' ')
+    @property
+    def short_keys(self) -> dict[str,str]:
+        return self.__short_keys
 
+    @short_keys.setter
+    def short_keys(self, short_keys: dict[str,str]) -> None:
+        self.__short_keys = short_keys
+
+    def shortkey_letters_string(self)-> str:
+        sep: str = ","
+        return '('+ sep.join([_k for _k in sorted(self.__short_keys.keys())]) +')'
+
+    def show_shortkeys(self)-> None:
+        for _k,_exp in self.__short_keys.items():
+            print(f'{_k} : {_exp}')
+        return
 
     def show(self, quote):
         print(f'{quote}')
@@ -45,5 +57,6 @@ class TerminalView(metaclass=SingletonMeta):
         if completing_choices is not None:
             u.readline.set_completer(u.MyCompleter(completing_choices).complete)
             u.readline.set_completer_delims(' ')
-        user_choice = input(prompt+': >> ')
+        user_choice = input(prompt+self.shortkey_letters_string()+': >> ')
+        # user_choice = input(prompt+': >> ')
         return user_choice
