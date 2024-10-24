@@ -158,7 +158,36 @@ class TestDayRecord(unittest.TestCase):
         '''
         pass
 
-    def test_7_controller_prompts_user(self):
+    def test_7a_controller_prompts_user_simple_preexisting_cat(self):
+        self.assertNotEqual(self.dal.session.query(s.Category).count(), 0)
+        self.assertEqual(self.dal.session.query(s.Category).count(), 2)
+        # Simulate aceeding to add new category, then typing in a new category 'Foo'
+        with patch('controllers.TerminalView') as MockTerminalView:
+            old_category = 'Hushallsskotsel'
+            mock_view = MockTerminalView.return_value  # a Mock instance of TerminalView
+            mock_view.select_choice.side_effect = ['y',old_category,'q','']
+            mock_view.show.return_value = None
+            controller = TerminalControllerRecord(session = self.dal.session)
+            controller.run()
+            # Confirm correct view output to user:
+            greeting:str = f'\nPlease choose a {"category"} from the list below, or enter a new category:'
+            mock_view.show.assert_any_call(greeting)
+            expected_prompt = "Please enter your choice"
+            logging.debug('Calls to mock_view:')
+            logging.debug(mock_view.select_choice.mock_calls)
+            mock_view.select_choice.assert_any_call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])')
+            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Hushallsskotsel','Motion'])
+            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Husmor'])  # last call in main menu
+            calls_to_select_choice = [
+                call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])'),
+                call(expected_prompt, completing_choices=['Hushallsskotsel','Motion']),
+                call(expected_prompt, completing_choices=['Husmor']),
+                call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])')
+            ]
+            mock_view.select_choice.assert_has_calls(calls_to_select_choice, any_order=False)
+
+    def test_7b_controller_prompts_user_simple_new_cats(self):
+        ''' same as above but now with a new category'''
         self.assertNotEqual(self.dal.session.query(s.Category).count(), 0)
         self.assertEqual(self.dal.session.query(s.Category).count(), 2)
         # Simulate aceeding to add new category, then typing in a new category 'Foo'
@@ -177,14 +206,52 @@ class TestDayRecord(unittest.TestCase):
             logging.debug(mock_view.select_choice.mock_calls)
             mock_view.select_choice.assert_any_call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])')
             mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Hushallsskotsel','Motion'])
-            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=[])  # last call in main menu
+            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=[])  # empty now
             calls_to_select_choice = [
                 call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])'),
                 call(expected_prompt, completing_choices=['Hushallsskotsel','Motion']),
-                call(expected_prompt, completing_choices=[]),
+                call(expected_prompt, completing_choices=[]),  # empty now !
                 call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])')
             ]
             mock_view.select_choice.assert_has_calls(calls_to_select_choice, any_order=False)
+
+    @unittest.skip("Not implemented yet")
+    def test_7c_controller_prompts_user_full_flow_preexisting_data(self):
+        ''' tests controller for case where user
+        '''
+        self.assertNotEqual(self.dal.session.query(s.Category).count(), 0)
+        self.assertEqual(self.dal.session.query(s.Category).count(), 2)
+        # Simulate aceeding to add new category, then typing in a new category 'Foo'
+        with patch('controllers.TerminalView') as MockTerminalView:
+            old_category = 'Motion'
+            old_projtype = 'Workout'
+            old_project = 'Core'
+            old_activity = 'Diggins Core'
+
+            mock_view = MockTerminalView.return_value  # a Mock instance of TerminalView
+            mock_view.select_choice.side_effect = ['y',old_category,old_projtype,old_project, old_activity,'','','']
+            mock_view.show.return_value = None
+            controller = TerminalControllerRecord(session = self.dal.session)
+            controller.run()
+            # Confirm correct view output to user:
+            greeting:str = f'\nPlease choose a {"category"} from the list below, or enter a new category:'
+            mock_view.show.assert_any_call(greeting)
+            expected_prompt = "Please enter your choice"
+            logging.debug('Calls to mock_view:')
+            logging.debug(mock_view.select_choice.mock_calls)
+            mock_view.select_choice.assert_any_call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])')
+            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Hushallsskotsel','Motion'])
+            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Husmor'])  # last call in main menu
+            calls_to_select_choice = [
+                call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])'),
+                call(expected_prompt, completing_choices=['Hushallsskotsel','Motion']),
+                call(expected_prompt, completing_choices=['Husmor']),
+                call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])')
+            ]
+            mock_view.select_choice.assert_has_calls(calls_to_select_choice, any_order=False)
+    @unittest.skip("Not implemented yet")
+    def test_7c_controller_prompts_user_full_flow_new_data(self):
+        raise NotImplementedError
 
     @unittest.skip("Not implemented yet")
     def test_8_controller_prompts_user_to_confirm_new_record_before_committing(self):

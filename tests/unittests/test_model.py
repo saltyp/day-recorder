@@ -244,6 +244,14 @@ class TestDayRecord(unittest.TestCase):
         response_3 = context.subtree_info()
         self.assertEqual(response_3, {'Strength': ['Glute workout BWS wk1', 'Glutes', 'Upper body'], 'Core': ['Diggins core'], 'Alignment': ['Glute activation', 'Stretching']})
 
+        context.transition_to(m.ChooseActivity(context = context, user_level = m.UserIs.CHOOSE_ACTY, prev_user_level = m.UserIs.CHOOSE_PROJ, prev_choice_info = {'project':'Strength'}, existing_choices=['Glute workout BWS wk1', 'Glutes', 'Upper body']))
+        response_4 = context.subtree_info()
+        self.assertEqual(response_4, {'Glute workout BWS wk1':[], 'Glutes':[], 'Upper body':[]}, msg= "Even with activity, extra_info should show at least one level, even if a second level doesnt exist.")
+
+        context.transition_to(m.ConfirmPunchin(context = context, user_level = m.UserIs.CONFIRM_PUNCHIN, prev_user_level = m.UserIs.CHOOSE_ACTY, prev_choice_info = {'activity':'Glutes'}))
+        response_5 = context.subtree_info()
+        self.assertEqual(response_5, {}, msg= "With punchin, no subtree_info as simply confirmation.")
+
     def test_4_validate(self):
         ''' tests that the parsing and validation of user input works as expected
         tests that:
