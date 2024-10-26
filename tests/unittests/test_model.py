@@ -140,6 +140,7 @@ class TestDayRecord(unittest.TestCase):
            (this test) a previous category being chosen: no new record created in db, in which case user should confirm  & next state is DEFINE_PROJTYPE
            (this test) a new category being chosen, in which case the user should confirm, new record created in db, and next state is DEFINE_PROJTYPE
            #TODO: a wrong category being chosen (error message - eg if string is empty)
+        OBS: note in below code, how State in Context/Model automatically gets updated
         '''
         # Starting db:
         chosen_category = 'Hushallsskotsel'  # user input which already exists (see above in prep_db)
@@ -213,7 +214,7 @@ class TestDayRecord(unittest.TestCase):
         self.assertEqual(type(context._user_state),m.CleanSlate,
             msg="Internal check that context's state has been updated.",
         )
-        self.assertEqual(context._user_state._user_level,m.UserIs.START,
+        self.assertEqual(context._user_state._user_level,m.UserIs.DONE,
             msg="Internal check that UserIs enum has been updated.",
         )
 

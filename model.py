@@ -45,9 +45,7 @@ class ChooseState(Protocol):
     _prev_user_level: Optional[UserIs]
     _prev_choice_info: Optional[dict[str, Any]]  #  information about prev choice made eg {'a_id': 57, 'activity':'Picking apples', ...}
     _existing_choices:Optional[list[str]]
-    #TODO : should this be moved to schema? for: ; ag: its dependent on how any input string is processed
-    #TODO : include ivar _choices so that next state gets updated with the existing choices
-
+    #? : should this be moved to schema? for: ; ag: its dependent on how any input string is processed
     input_validation: dict  # a dict giving the field name to Validator validation method for that field
 
     @property
@@ -224,6 +222,13 @@ class Validator:
                 return True
             except ValueError:
                 return False
+
+    @staticmethod
+    def is_yes_no(input_confirm:str) -> bool:
+        ''' check if input is yes, no, or empty '''
+        return (input_confirm.lower() == 'y' or input_confirm == '' or input_confirm.lower() == 'n')
+
+
 class Parser:
     @staticmethod
     def parse_date(date_str):
@@ -239,6 +244,19 @@ class Parser:
         else:
             return dt.datetime.now().time()
 
+    @staticmethod
+    def parse_defaultyes_no(input_confirm:str) -> bool:
+        if input_confirm.lower() == 'y' or input_confirm == '':
+            return True
+        else :
+            return False
+
+    @staticmethod
+    def parse_yes_defaultno(input_confirm:str) -> bool:
+        if input_confirm.lower() == 'y':
+            return True
+        else:
+            return False
 
 class ChooseCategory(ChooseState):
     '''State for choosing a category'''
@@ -310,7 +328,7 @@ class ChooseProjType(ChooseState):
         return subtree
 
     def prompt_to_choose(self) -> list[PromptDict]:
-        greeting:str = f'\nPlease choose a {"proj_type"} from the list below, or enter a new category:'
+        greeting:str = f'\nPlease choose a {"project type"} from the list below, or enter a new {"project type"}:'
         extra_info:dict[str,list] = self.subtree_info()
         choices = [key for key in extra_info.keys()]
         return [{'field_name':'proj_type', 'greeting':greeting, 'extra_info':extra_info,
@@ -365,7 +383,7 @@ class ChooseProject(ChooseState):
         return subtree
 
     def prompt_to_choose(self) -> list[PromptDict]:
-        greeting:str = f'\nPlease choose a {"project"} from the list below, or enter a new category:'
+        greeting:str = f'\nPlease choose a {"project"} from the list below, or enter a new {"project"}:'
         extra_info:dict[str,list] = self.subtree_info()
         choices = [key for key in extra_info.keys()]
         return [{'field_name':'project', 'greeting':greeting, 'extra_info':extra_info,
@@ -413,13 +431,13 @@ class ChooseActivity(ChooseState):
             prompts = list()
             # Start date
             greeting:str = f'Please choose an activity {"start date"}: [today]'
-            prompts.append({'field_name':'sdate', 'greeting':greeting, 'extra_info':{}, 'choices':{}, 'validation_method':Validator.is_valid_date})
+            prompts.append({'field_name':'sdate', 'greeting':greeting, 'extra_info':{}, 'choices':[], 'validation_method':Validator.is_valid_date})
             # Start time
             greeting:str = f'Please choose an activity {"start time"}: [now]'
-            prompts.append({'field_name':'stime', 'greeting':greeting, 'extra_info':{}, 'choices':{}, 'validation_method':Validator.is_valid_time})
+            prompts.append({'field_name':'stime', 'greeting':greeting, 'extra_info':{}, 'choices':[], 'validation_method':Validator.is_valid_time})
             # End Time
             greeting:str = f'Please choose an activity {"end time"}: [now]'
-            prompts.append({'field_name':'etime', 'greeting':greeting, 'extra_info':{}, 'choices':{}, 'validation_method':Validator.is_valid_time})
+            prompts.append({'field_name':'etime', 'greeting':greeting, 'extra_info':{}, 'choices':[], 'validation_method':Validator.is_valid_time})
             # Activity
             greeting:str = f'Please choose an {"activity"} name:'
             extra_info:dict[str,list] = self.subtree_info()
@@ -427,8 +445,8 @@ class ChooseActivity(ChooseState):
             #TODO : add choices
             prompts.append({'field_name':'activity', 'greeting':greeting, 'extra_info':extra_info, 'choices':choices, 'validation_method':Validator.is_valid_string})
             #! greetings and prompts should be a list of dict for each item of response : eg start date, start time, end date, end time, comments
-            greeting:str = f'Enter any comments for the activity:'
-            prompts.append({'field_name':'comments', 'greeting':greeting, 'extra_info':{}, 'choices':{}, 'validation_method':None})
+            greeting:str = 'Enter any comments for the activity:'
+            prompts.append({'field_name':'comments', 'greeting':greeting, 'extra_info':{}, 'choices':[], 'validation_method':None})
             return prompts
 
         def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
@@ -471,13 +489,17 @@ class ConfirmPunchin(ChooseState):
             return dict()
 
         def prompt_to_choose(self) -> list[PromptDict]:
-            #! TODO : complete
-            raise NotImplementedError
+            greeting:str = f'\nPlease confirm linking of activity {""} with project {""}: ([y]/n)'
+            extra_info:dict[str,list] = {}
+            choices = []
+            return [{'field_name':'punchin', 'greeting':greeting, 'extra_info':extra_info,
+                    'choices':choices, 'validation_method':Validator.is_yes_no}]
             #TODO : confirm to commit punchin
 
         def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
-            # commit activity
             response: CommitResponse = {'selection_noted':False, 'new_commit': False, 'filtered_next_level': []}
+            # if Parser.parse_defaultyes_no(chosen_item['punchin']):
+            # commit punchin
             record_: s.ProjectPunchin = s.ProjectPunchin(a_id = self._prev_choice_info['a_id'], project = self._prev_choice_info['project'])
             self._context.session.add(record_)
             self._context.session.commit()
@@ -485,10 +507,9 @@ class ConfirmPunchin(ChooseState):
             # TODO get details of commmit including record id
             response['filtered_next_level'] = []
             # update the state:
-            newState = CleanSlate(self._context, user_level=UserIs.START, prev_user_level=None, prev_choice_info={})
+            newState = CleanSlate(self._context, user_level=UserIs.DONE, prev_user_level=None, prev_choice_info={})
             self._context.transition_to(newState)
             response['selection_noted'] = True
-
             return response
 
 class CleanSlate(ChooseState):
@@ -506,8 +527,16 @@ class CleanSlate(ChooseState):
             return dict()
 
         def prompt_to_choose(self) -> list[PromptDict]:
-            raise NotImplementedError
+            greeting:str = '\nWould you like to punch in an activity (top-down)? ([y]/n)'
+            extra_info:dict[str,list] = {}
+            choices = []
+            return [{'field_name':'proceed', 'greeting':greeting, 'extra_info':extra_info,
+                    'choices':choices, 'validation_method':Validator.is_yes_no}]
 
         def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
             response: CommitResponse = {'selection_noted':False, 'new_commit': False, 'filtered_next_level': []}
+            if Parser.parse_yes_defaultno(chosen_item['punchin']):
+                newState = ChooseActivity(self._context, user_level=UserIs.CHOOSE_CATEGORY, prev_user_level=None, prev_choice_info={})
+                self._context.transition_to(newState)
+                response['selection_noted'] = True
             return response

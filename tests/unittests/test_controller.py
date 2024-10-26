@@ -13,7 +13,7 @@ sys.path.append('...') # dayrecorder/
 import model as m
 import schema as s
 from controllers import MainController, TerminalControllerRecord, TerminalView
-#for testing
+# for testing
 from sqlalchemy import MetaData
 
 
@@ -216,8 +216,16 @@ class TestDayRecord(unittest.TestCase):
             mock_view.select_choice.assert_has_calls(calls_to_select_choice, any_order=False)
 
     @unittest.skip("Not implemented yet")
-    def test_7c_controller_prompts_user_full_flow_preexisting_data(self):
-        ''' tests controller for case where user
+    def test_7c_controller_ends_correctly_after_punchin(self):
+        raise NotImplementedError
+
+
+
+    # @unittest.skip("Not implemented yet")
+    def test_7d_controller_prompts_user_full_flow_preexisting_data(self):
+        ''' tests controller for case where user, using top-down punching in of an activity,
+        chooses category, projtype, project and then activity, and then accepts punch in,
+        before quitting
         '''
         self.assertNotEqual(self.dal.session.query(s.Category).count(), 0)
         self.assertEqual(self.dal.session.query(s.Category).count(), 2)
@@ -227,30 +235,51 @@ class TestDayRecord(unittest.TestCase):
             old_projtype = 'Workout'
             old_project = 'Core'
             old_activity = 'Diggins Core'
-
+            activity_date = '2024-10-19'
+            activity_startt = '10:15'
+            activity_endt = '11:30'
+            activity_comments = ""
             mock_view = MockTerminalView.return_value  # a Mock instance of TerminalView
-            mock_view.select_choice.side_effect = ['y',old_category,old_projtype,old_project, old_activity,'','','']
+            # Mocker user enters/chooses all necessary data, then accepts punchin, then quits
+            mock_view.select_choice.side_effect = ['y',old_category,old_projtype,old_project,
+                                                   activity_date, activity_startt, activity_endt,old_activity, activity_comments,
+                                                   'y', '']
             mock_view.show.return_value = None
             controller = TerminalControllerRecord(session = self.dal.session)
             controller.run()
             # Confirm correct view output to user:
-            greeting:str = f'\nPlease choose a {"category"} from the list below, or enter a new category:'
-            mock_view.show.assert_any_call(greeting)
-            expected_prompt = "Please enter your choice"
-            logging.debug('Calls to mock_view:')
-            logging.debug(mock_view.select_choice.mock_calls)
-            mock_view.select_choice.assert_any_call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])')
-            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Hushallsskotsel','Motion'])
-            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Husmor'])  # last call in main menu
-            calls_to_select_choice = [
-                call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])'),
-                call(expected_prompt, completing_choices=['Hushallsskotsel','Motion']),
-                call(expected_prompt, completing_choices=['Husmor']),
-                call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])')
+            calls_to_confirm_in_order = [
+                call.select_choice("\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])"),
+                call.show("\nPlease choose a category from the list below, or enter a new category:"),
+                call.select_choice("Please enter your choice",completing_choices=["Hushallsskotsel", "Motion"]),
+                call.show("Selection noted, no new commit as already exists.."),
+                call.show("\nPlease choose a project type from the list below, or enter a new project type:"),
+                call.select_choice("Please enter your choice", completing_choices=["Workout", "Ski"]),
+                call.show("Selection noted, no new commit as already exists.."),
+                call.show("\nPlease choose a project from the list below, or enter a new project:"),
+                call.select_choice("Please enter your choice",completing_choices=["Strength", "Core", "Alignment"]),
+                call.show("Selection noted, no new commit as already exists.."),
+                call.show("Please choose an activity start date: [today]"),
+                call.select_choice("Please enter your choice", completing_choices=[]),
+                call.show('Please choose an activity start time: [now]'),
+                call.select_choice('Please enter your choice', completing_choices=[]),
+                call.show('Please choose an activity end time: [now]'),
+                call.select_choice('Please enter your choice', completing_choices=[]),
+                call.show('Please choose an activity name:'),
+                call.select_choice('Please enter your choice', completing_choices=[]),
+                call.show('Enter any comments for the activity:'),
+                call.select_choice('Please enter your choice', completing_choices=[]),
+                call.show('New record committed...'),
+                call.show('\nPlease confirm linking of activity  with project : ([y]/n)'),
+                call.select_choice('Please enter your choice', completing_choices=[]),
+                call.show('New record committed...'),
+                call.select_choice('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])'),
             ]
-            mock_view.select_choice.assert_has_calls(calls_to_select_choice, any_order=False)
+            logging.debug(mock_view.mock_calls)
+            mock_view.assert_has_calls(calls_to_confirm_in_order, any_order=False)
+
     @unittest.skip("Not implemented yet")
-    def test_7c_controller_prompts_user_full_flow_new_data(self):
+    def test_7e_controller_prompts_user_full_flow_new_data(self):
         raise NotImplementedError
 
     @unittest.skip("Not implemented yet")

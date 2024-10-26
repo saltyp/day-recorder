@@ -61,6 +61,7 @@ class TerminalControllerRecord:
                             # if _prompt['extra_info'] is not None:
                             #     self.view.show(self.pretty_format_dict(_prompt['extra_info']))
                             _user_response= self.view.select_choice('Please enter your choice', completing_choices = _prompt['choices'])
+                            #TODO: refactor this to make this an object, instead of loads of if/else statements
                             if _user_response in self.view.short_keys.keys():
                                 if _user_response == 'q':  # break
                                     break
@@ -90,6 +91,7 @@ class TerminalControllerRecord:
                             self.view.show('Selection noted, no new commit as already exists..')
                         else:
                             self.view.error('Choice not committed! Please retry')
+                    # allows breaking out
                     if self.model._user_state.user_level == UserIs.DONE:
                         break
 
