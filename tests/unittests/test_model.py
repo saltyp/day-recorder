@@ -41,7 +41,19 @@ class TestDayRecord(unittest.TestCase):
 
     @classmethod
     def prep_db(cls, session):
-        # populate db
+        """populate db
+            Will produce:
+            - Hushallsskotsel
+                |---- Husmor
+                        |---- Stada och Tvatt : [ Laundry ]   # (shown here as a list to avoid too many rows)
+                                |---- Laundry
+            - Motion
+                |---- Workout
+                        |---- Strength : ['Glute workout BWS wk1','Glutes','Upper body']
+                        |---- Core : ['Diggins Core']
+                        |---- Alignment : ['Glute activation','Stretching']
+                |---- Ski
+        """
         cls.dal.session.add(s.Category('Hushallsskotsel'))
         cls.dal.session.add(s.Category('Motion'))
         cls.dal.session.commit()
@@ -96,6 +108,8 @@ class TestDayRecord(unittest.TestCase):
         trans.commit()
 
         # run before each unit test
+
+    # run before each unit test
     def setUp(self):
         self.dal.create_session()
         self.prep_db(self.dal.session)  # load some data : comment out if you re (not using memory && not tearing down Clas)
@@ -218,7 +232,7 @@ class TestDayRecord(unittest.TestCase):
             msg="Internal check that UserIs enum has been updated.",
         )
 
-    def test_3_subtree_info(self):
+    def test_3a_subtree_info(self):
         '''
         Given the above db state, the following should be true:
         category subtree_info() should show:
@@ -252,6 +266,40 @@ class TestDayRecord(unittest.TestCase):
         context.transition_to(m.ConfirmPunchin(context = context, user_level = m.UserIs.CONFIRM_PUNCHIN, prev_user_level = m.UserIs.CHOOSE_ACTY, prev_choice_info = {'activity':'Glutes'}))
         response_5 = context.subtree_info()
         self.assertEqual(response_5, {}, msg= "With punchin, no subtree_info as simply confirmation.")
+
+    def test_3b_correct_prompt(self):
+        ''' Checks that correct info is passed to the prompt, including previously tested subtree_info
+        Starts with ChooseProject, which switches automatically to ChooseActivity which should show choices for the project chosen
+        eg Strength : ['Glute workout BWS wk1','Glutes','Upper body']
+        '''
+        user_state = m.ChooseProject(user_level = m.UserIs.CHOOSE_PROJ, prev_user_level = m.UserIs.CHOOSE_PROJTYPE, prev_choice_info = {'proj_type':'Workout'})
+        context = m.Context(user_state, session = self.dal.session)  # create a context object with the state as an attribute
+        prompts = context.prompt_to_choose()
+        for p in prompts:
+            if p['field_name'] == 'activity':
+                self.assertEqual(p['choices'], ['Alignment','Core','Strength'],msg="Prompt should have choices for the proj_type chosen.")
+        # move forward to ChooseActivity:
+        _ = context.commit_selection({'project':'Strength'}, item_is_from_list=True)
+        self.assertEqual(type(context._user_state),m.ChooseActivity,
+            msg="Internal check that context's state has been updated.",
+        )
+        self.assertEqual(context._user_state._user_level,m.UserIs.CHOOSE_ACTY,
+            msg="Internal check that UserIs enum has been updated.",
+        )
+        prompts = context.prompt_to_choose()
+        # find the prompt for activity
+        for p in prompts:
+            if p['field_name'] == 'activity':
+                self.assertEqual(p['choices'], ['Glute workout BWS wk1','Glutes','Upper body'],msg="Prompt should show choices for the project chosen.")
+
+    @unittest.skip("Not implemented yet")
+    def test_3c_item_from_list(self)->None:
+        '''
+        what happens if item_is_from_list is relaye as false, but it is in fact true ? Will it be handled correctly ?
+        '''
+        pass
+
+
 
     def test_4_validate(self):
         ''' tests that the parsing and validation of user input works as expected

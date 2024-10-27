@@ -33,7 +33,19 @@ class TestDayRecord(unittest.TestCase):
 
     @classmethod
     def prep_db(cls, session):
-        # populate db
+        """populate db
+            Will produce:
+            - Hushallsskotsel
+                |---- Husmor
+                        |---- Stada och Tvatt : [ Laundry ]   # (shown here as a list to avoid too many rows)
+                                |---- Laundry
+            - Motion
+                |---- Workout
+                        |---- Strength : [Glute workout BWS wk1,Glutes,Upper body]
+                        |---- Core : [Diggins Core]
+                        |---- Alignment : [Glute activation,Stretching]
+                |---- Ski
+        """
         cls.dal.session.add(s.Category('Hushallsskotsel'))
         cls.dal.session.add(s.Category('Motion'))
         cls.dal.session.commit()
@@ -219,9 +231,6 @@ class TestDayRecord(unittest.TestCase):
     def test_7c_controller_ends_correctly_after_punchin(self):
         raise NotImplementedError
 
-
-
-    # @unittest.skip("Not implemented yet")
     def test_7d_controller_prompts_user_full_flow_preexisting_data(self):
         ''' tests controller for case where user, using top-down punching in of an activity,
         chooses category, projtype, project and then activity, and then accepts punch in,
@@ -233,16 +242,16 @@ class TestDayRecord(unittest.TestCase):
         with patch('controllers.TerminalView') as MockTerminalView:
             old_category = 'Motion'
             old_projtype = 'Workout'
-            old_project = 'Core'
-            old_activity = 'Diggins Core'
+            old_project = 'Strength'
             activity_date = '2024-10-19'
             activity_startt = '10:15'
             activity_endt = '11:30'
+            old_activity = 'Glutes'
             activity_comments = ""
             mock_view = MockTerminalView.return_value  # a Mock instance of TerminalView
             # Mocker user enters/chooses all necessary data, then accepts punchin, then quits
             mock_view.select_choice.side_effect = ['y',old_category,old_projtype,old_project,
-                                                   activity_date, activity_startt, activity_endt,old_activity, activity_comments,
+                                                   activity_date, activity_startt, activity_endt, old_activity, activity_comments,
                                                    'y', '']
             mock_view.show.return_value = None
             controller = TerminalControllerRecord(session = self.dal.session)
@@ -266,7 +275,7 @@ class TestDayRecord(unittest.TestCase):
                 call.show('Please choose an activity end time: [now]'),
                 call.select_choice('Please enter your choice', completing_choices=[]),
                 call.show('Please choose an activity name:'),
-                call.select_choice('Please enter your choice', completing_choices=[]),
+                call.select_choice('Please enter your choice', completing_choices=['Glute workout BWS wk1','Glutes','Upper body']),
                 call.show('Enter any comments for the activity:'),
                 call.select_choice('Please enter your choice', completing_choices=[]),
                 call.show('New record committed...'),
@@ -302,6 +311,4 @@ if __name__ == '__main__':
     logging.basicConfig(format='[%(filename)s:%(lineno)d] %(message)s', level = logging.DEBUG)
     logging.captureWarnings(True)  # for deprecation warnings
     logging.info('Starting unittests.....')
-
-
     unittest.main(verbosity=1)  # run all the tests defined in child of unittest.TestCase

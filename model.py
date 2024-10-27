@@ -397,8 +397,10 @@ class ChooseProject(ChooseState):
                 self._context.session.add(s.Project(proj_type=self.prev_choice_info['proj_type'], project=chosen_item['project']))
                 self._context.session.commit()
                 response['new_commit'] = True
+            else: # project already exists
+                response['filtered_next_level'] = sorted(list(self.subtree_info().get(chosen_item['project'], [])))
         if item_is_from_list:
-            response['filtered_next_level'] = sorted(list(self.subtree_info().keys()))
+            response['filtered_next_level'] = sorted(list(self.subtree_info().get(chosen_item['project'], [])))
         # update the state:
         newState = ChooseActivity(self._context, user_level = UserIs.CHOOSE_ACTY,
                                   prev_user_level = self._user_level,

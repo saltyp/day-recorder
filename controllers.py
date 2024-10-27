@@ -55,12 +55,15 @@ class TerminalControllerRecord:
                 while True:
                     prompt_info: list[PromptDict] = self.model.prompt_to_choose()
                     user_choice: dict[str,str] = {}  # dict to hold all the fields to be commited
+                    item_is_from_choices:bool = False
                     for _prompt in prompt_info:
                         while True:  # for relooping
                             self.view.show(_prompt['greeting'])
                             # if _prompt['extra_info'] is not None:
                             #     self.view.show(self.pretty_format_dict(_prompt['extra_info']))
                             _user_response= self.view.select_choice('Please enter your choice', completing_choices = _prompt['choices'])
+                            if _user_response in _prompt:
+                                item_is_from_choices = True
                             #TODO: refactor this to make this an object, instead of loads of if/else statements
                             if _user_response in self.view.short_keys.keys():
                                 if _user_response == 'q':  # break
@@ -83,7 +86,7 @@ class TerminalControllerRecord:
                             break
                     if _user_response == 'q':  # break out of for loop as relooping, otherwise commit response
                         break
-                    commmit_response = self.model.commit_selection(user_choice, item_is_from_list=False)
+                    commmit_response = self.model.commit_selection(user_choice, item_is_from_list=item_is_from_choices)
                     if commmit_response['new_commit']:
                         self.view.show('New record committed...')
                     else:
