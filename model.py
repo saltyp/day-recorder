@@ -279,7 +279,7 @@ class ChooseCategory(ChooseState):
         return subtree
 
     def prompt_to_choose(self) -> list[PromptDict]:
-        greeting:str = f'\nPlease choose a {"category"} from the list below, or enter a new category:'
+        greeting:str = f'Please choose a {"category"}, or enter a new category:'
         extra_info:dict[str,list] = self.subtree_info()
         choices = [key for key in extra_info.keys()]
         return [{'field_name':'category', 'greeting':greeting, 'extra_info':extra_info, 'choices':choices, 'validation_method':Validator.is_valid_string}]
@@ -328,7 +328,7 @@ class ChooseProjType(ChooseState):
         return subtree
 
     def prompt_to_choose(self) -> list[PromptDict]:
-        greeting:str = f'\nPlease choose a {"project type"} from the list below, or enter a new {"project type"}:'
+        greeting:str = f'Please choose a {"project type"}, or enter a new {"project type"}:'
         extra_info:dict[str,list] = self.subtree_info()
         choices = [key for key in extra_info.keys()]
         return [{'field_name':'proj_type', 'greeting':greeting, 'extra_info':extra_info,
@@ -383,7 +383,7 @@ class ChooseProject(ChooseState):
         return subtree
 
     def prompt_to_choose(self) -> list[PromptDict]:
-        greeting:str = f'\nPlease choose a {"project"} from the list below, or enter a new {"project"}:'
+        greeting:str = f'Please choose a {"project"}, or enter a new {"project"}:'
         extra_info:dict[str,list] = self.subtree_info()
         choices = [key for key in extra_info.keys()]
         return [{'field_name':'project', 'greeting':greeting, 'extra_info':extra_info,
@@ -491,7 +491,7 @@ class ConfirmPunchin(ChooseState):
             return dict()
 
         def prompt_to_choose(self) -> list[PromptDict]:
-            greeting:str = f'\nPlease confirm linking of activity {""} with project {""}: ([y]/n)'
+            greeting:str = f'Please confirm linking of activity {""} with project {""}: ([y]/n)'
             extra_info:dict[str,list] = {}
             choices = []
             return [{'field_name':'punchin', 'greeting':greeting, 'extra_info':extra_info,

@@ -46,7 +46,7 @@ class TerminalView(metaclass=SingletonMeta):
         return
 
     def show(self, quote):
-        print(f'{quote}')
+        print(f'{quote}', end = '\n')
 
     def error(self, msg):
         print(f'Error: {msg}')

@@ -182,19 +182,19 @@ class TestDayRecord(unittest.TestCase):
             controller = TerminalControllerRecord(session = self.dal.session)
             controller.run()
             # Confirm correct view output to user:
-            greeting:str = f'\nPlease choose a {"category"} from the list below, or enter a new category:'
+            greeting:str = f'Please choose a {"category"}, or enter a new category:'
             mock_view.show.assert_any_call(greeting)
-            expected_prompt = "Please enter your choice"
+            expected_prompt = "" # "Please enter your choice"
             logging.debug('Calls to mock_view:')
             logging.debug(mock_view.select_choice.mock_calls)
-            mock_view.select_choice.assert_any_call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])')
+            mock_view.select_choice.assert_any_call('Would you like to punch in an activity (top-down)? (y/[Enter to exit])')
             mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Hushallsskotsel','Motion'])
             mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Husmor'])  # last call in main menu
             calls_to_select_choice = [
-                call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])'),
+                call('Would you like to punch in an activity (top-down)? (y/[Enter to exit])'),
                 call(expected_prompt, completing_choices=['Hushallsskotsel','Motion']),
                 call(expected_prompt, completing_choices=['Husmor']),
-                call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])')
+                call('Would you like to punch in an activity (top-down)? (y/[Enter to exit])')
             ]
             mock_view.select_choice.assert_has_calls(calls_to_select_choice, any_order=False)
 
@@ -211,19 +211,19 @@ class TestDayRecord(unittest.TestCase):
             controller = TerminalControllerRecord(session = self.dal.session)
             controller.run()
             # Confirm correct view output to user:
-            greeting:str = f'\nPlease choose a {"category"} from the list below, or enter a new category:'
+            greeting:str = f'Please choose a {"category"}, or enter a new category:'
             mock_view.show.assert_any_call(greeting)
-            expected_prompt = "Please enter your choice"
+            expected_prompt = '' # "Please enter your choice"
             logging.debug('Calls to mock_view:')
             logging.debug(mock_view.select_choice.mock_calls)
-            mock_view.select_choice.assert_any_call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])')
+            mock_view.select_choice.assert_any_call('Would you like to punch in an activity (top-down)? (y/[Enter to exit])')
             mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Hushallsskotsel','Motion'])
             mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=[])  # empty now
             calls_to_select_choice = [
-                call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])'),
+                call('Would you like to punch in an activity (top-down)? (y/[Enter to exit])'),
                 call(expected_prompt, completing_choices=['Hushallsskotsel','Motion']),
                 call(expected_prompt, completing_choices=[]),  # empty now !
-                call('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])')
+                call('Would you like to punch in an activity (top-down)? (y/[Enter to exit])')
             ]
             mock_view.select_choice.assert_has_calls(calls_to_select_choice, any_order=False)
 
@@ -257,32 +257,33 @@ class TestDayRecord(unittest.TestCase):
             controller = TerminalControllerRecord(session = self.dal.session)
             controller.run()
             # Confirm correct view output to user:
+            expected_prompt = "" # "Please enter your choice"
             calls_to_confirm_in_order = [
-                call.select_choice("\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])"),
-                call.show("\nPlease choose a category from the list below, or enter a new category:"),
-                call.select_choice("Please enter your choice",completing_choices=["Hushallsskotsel", "Motion"]),
+                call.select_choice("Would you like to punch in an activity (top-down)? (y/[Enter to exit])"),
+                call.show("Please choose a category, or enter a new category:"),
+                call.select_choice(f"{expected_prompt}",completing_choices=["Hushallsskotsel", "Motion"]),
                 call.show("Selection noted, no new commit as already exists.."),
-                call.show("\nPlease choose a project type from the list below, or enter a new project type:"),
-                call.select_choice("Please enter your choice", completing_choices=["Workout", "Ski"]),
+                call.show("Please choose a project type, or enter a new project type:"),
+                call.select_choice(f"{expected_prompt}", completing_choices=["Workout", "Ski"]),
                 call.show("Selection noted, no new commit as already exists.."),
-                call.show("\nPlease choose a project from the list below, or enter a new project:"),
-                call.select_choice("Please enter your choice",completing_choices=["Strength", "Core", "Alignment"]),
+                call.show("Please choose a project, or enter a new project:"),
+                call.select_choice(f"{expected_prompt}",completing_choices=["Strength", "Core", "Alignment"]),
                 call.show("Selection noted, no new commit as already exists.."),
                 call.show("Please choose an activity start date: [today]"),
-                call.select_choice("Please enter your choice", completing_choices=[]),
+                call.select_choice(f"{expected_prompt}", completing_choices=[]),
                 call.show('Please choose an activity start time: [now]'),
-                call.select_choice('Please enter your choice', completing_choices=[]),
+                call.select_choice(f'{expected_prompt}', completing_choices=[]),
                 call.show('Please choose an activity end time: [now]'),
-                call.select_choice('Please enter your choice', completing_choices=[]),
+                call.select_choice(f'{expected_prompt}', completing_choices=[]),
                 call.show('Please choose an activity name:'),
-                call.select_choice('Please enter your choice', completing_choices=['Glute workout BWS wk1','Glutes','Upper body']),
+                call.select_choice(f'{expected_prompt}', completing_choices=['Glute workout BWS wk1','Glutes','Upper body']),
                 call.show('Enter any comments for the activity:'),
-                call.select_choice('Please enter your choice', completing_choices=[]),
+                call.select_choice(f'{expected_prompt}', completing_choices=[]),
                 call.show('New record committed...'),
-                call.show('\nPlease confirm linking of activity  with project : ([y]/n)'),
-                call.select_choice('Please enter your choice', completing_choices=[]),
+                call.show('Please confirm linking of activity  with project : ([y]/n)'),
+                call.select_choice(f'{expected_prompt}', completing_choices=[]),
                 call.show('New record committed...'),
-                call.select_choice('\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])'),
+                call.select_choice('Would you like to punch in an activity (top-down)? (y/[Enter to exit])'),
             ]
             logging.debug(mock_view.mock_calls)
             mock_view.assert_has_calls(calls_to_confirm_in_order, any_order=False)
@@ -304,7 +305,7 @@ class TestDayRecord(unittest.TestCase):
             controller = TerminalControllerRecord(session = self.dal.session)
             controller.run()
             # Confirm correct view output to user:
-            greeting:str = f'\nPlease choose a {"category"} from the list below, or enter a new category:'
+            greeting:str = f'\nPlease choose a {"category"}, or enter a new category:'
 
 
 if __name__ == '__main__':

@@ -44,7 +44,7 @@ class TerminalControllerRecord:
         # ? assume that user is starting entering from top-level category
         _user_response:str = ''
         while True:
-            welcome_str = "\nWould you like to punch in an activity (top-down)? (y/[Enter to exit])"
+            welcome_str = "Would you like to punch in an activity (top-down)? (y/[Enter to exit])"
             _chosen_task= self.view.select_choice(f'{welcome_str}')
             if _chosen_task == '':
                 break
@@ -61,7 +61,7 @@ class TerminalControllerRecord:
                             self.view.show(_prompt['greeting'])
                             # if _prompt['extra_info'] is not None:
                             #     self.view.show(self.pretty_format_dict(_prompt['extra_info']))
-                            _user_response= self.view.select_choice('Please enter your choice', completing_choices = _prompt['choices'])
+                            _user_response= self.view.select_choice('', completing_choices = _prompt['choices'])
                             if _user_response in _prompt:
                                 item_is_from_choices = True
                             #TODO: refactor this to make this an object, instead of loads of if/else statements
@@ -94,6 +94,7 @@ class TerminalControllerRecord:
                             self.view.show('Selection noted, no new commit as already exists..')
                         else:
                             self.view.error('Choice not committed! Please retry')
+                    # self.view.show('\n')  # show a blank line
                     # allows breaking out
                     if self.model._user_state.user_level == UserIs.DONE:
                         break
@@ -104,7 +105,7 @@ class TerminalControllerCleanup:
 class MainController:
         ''' Provides main entry into the application.
         '''
-        std_prompt = "\nPlease choose the integer corresponding to task to perform (or Enter to exit): >> "
+        std_prompt = "Please choose the integer corresponding to task to perform (or Enter to exit): >> "
         std_farewell = "Bye-bye!"
 
         def __init__(self, db_url: str = 'sqlite:///:memory:', session:Session|None = None) -> None:
@@ -126,7 +127,7 @@ class MainController:
             controller_choices = [TerminalControllerRecord, TerminalControllerCleanup]
 
             while True:
-                welcome_str = "\nWhat would you like to do? (Enter to exit)"
+                welcome_str = "What would you like to do? (Enter to exit)"
                 for i, t in enumerate(task_choices):
                     self.view.show("{}. {}".format(i + 1, t))
                 chosen_task = self.view.select_choice(welcome_str)
@@ -140,7 +141,7 @@ class MainController:
                     else:
                         self.controller_for_chosen_task = controller_choices[choice_int-1](db_url = self.db_url)
                     self.controller_for_chosen_task.run()
-                self.view.show("\n")
+                self.view.show("")
             self.view.show(self.std_farewell)
 
 
