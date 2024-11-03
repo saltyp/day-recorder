@@ -51,12 +51,13 @@ class TerminalView(metaclass=SingletonMeta):
     def error(self, msg):
         print(f'Error: {msg}')
 
-    def select_choice(self, prompt: str, completing_choices: list[str]|None= None) -> str:
+    def select_choice(self, prompt: str, completing_choices: list[str]|None= None, show_shortkeys= False) -> str:
         ''' Prompts user to make a choice based on the (field to be filled in, prompt) tuple in the list
         '''
         if completing_choices is not None:
             u.readline.set_completer(u.MyCompleter(completing_choices).complete)
             u.readline.set_completer_delims(' ')
-        user_choice = input(prompt+self.shortkey_letters_string()+': >> ')
+        explainer : str = self.shortkey_letters_string() if show_shortkeys else ''
+        user_choice = input('\t...'+prompt+explainer+': >> ')
         # user_choice = input(prompt+': >> ')
         return user_choice

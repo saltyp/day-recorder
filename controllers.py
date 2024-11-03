@@ -61,7 +61,7 @@ class TerminalControllerRecord:
                             self.view.show(_prompt['greeting'])
                             # if _prompt['extra_info'] is not None:
                             #     self.view.show(self.pretty_format_dict(_prompt['extra_info']))
-                            _user_response= self.view.select_choice('', completing_choices = _prompt['choices'])
+                            _user_response= self.view.select_choice('', completing_choices = _prompt['choices'], show_shortkeys=True if _prompt['choices'] else False)
                             if _user_response in _prompt:
                                 item_is_from_choices = True
                             #TODO: refactor this to make this an object, instead of loads of if/else statements

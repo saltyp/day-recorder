@@ -188,12 +188,12 @@ class TestDayRecord(unittest.TestCase):
             logging.debug('Calls to mock_view:')
             logging.debug(mock_view.select_choice.mock_calls)
             mock_view.select_choice.assert_any_call('Would you like to punch in an activity (top-down)? (y/[Enter to exit])')
-            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Hushallsskotsel','Motion'])
-            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Husmor'])  # last call in main menu
+            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Hushallsskotsel','Motion'], show_shortkeys=True)
+            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Husmor'], show_shortkeys=True)  # last call in main menu
             calls_to_select_choice = [
                 call('Would you like to punch in an activity (top-down)? (y/[Enter to exit])'),
-                call(expected_prompt, completing_choices=['Hushallsskotsel','Motion']),
-                call(expected_prompt, completing_choices=['Husmor']),
+                call(expected_prompt, completing_choices=['Hushallsskotsel','Motion'], show_shortkeys=True),
+                call(expected_prompt, completing_choices=['Husmor'], show_shortkeys=True),
                 call('Would you like to punch in an activity (top-down)? (y/[Enter to exit])')
             ]
             mock_view.select_choice.assert_has_calls(calls_to_select_choice, any_order=False)
@@ -217,12 +217,12 @@ class TestDayRecord(unittest.TestCase):
             logging.debug('Calls to mock_view:')
             logging.debug(mock_view.select_choice.mock_calls)
             mock_view.select_choice.assert_any_call('Would you like to punch in an activity (top-down)? (y/[Enter to exit])')
-            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Hushallsskotsel','Motion'])
-            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=[])  # empty now
+            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=['Hushallsskotsel','Motion'], show_shortkeys=True)
+            mock_view.select_choice.assert_any_call(expected_prompt,completing_choices=[], show_shortkeys=False)  # empty now
             calls_to_select_choice = [
                 call('Would you like to punch in an activity (top-down)? (y/[Enter to exit])'),
-                call(expected_prompt, completing_choices=['Hushallsskotsel','Motion']),
-                call(expected_prompt, completing_choices=[]),  # empty now !
+                call(expected_prompt, completing_choices=['Hushallsskotsel','Motion'], show_shortkeys=True),
+                call(expected_prompt, completing_choices=[], show_shortkeys=False),  # empty now !
                 call('Would you like to punch in an activity (top-down)? (y/[Enter to exit])')
             ]
             mock_view.select_choice.assert_has_calls(calls_to_select_choice, any_order=False)
@@ -261,27 +261,27 @@ class TestDayRecord(unittest.TestCase):
             calls_to_confirm_in_order = [
                 call.select_choice("Would you like to punch in an activity (top-down)? (y/[Enter to exit])"),
                 call.show("Please choose a category, or enter a new category:"),
-                call.select_choice(f"{expected_prompt}",completing_choices=["Hushallsskotsel", "Motion"]),
+                call.select_choice(f"{expected_prompt}",completing_choices=["Hushallsskotsel", "Motion"], show_shortkeys=True),
                 call.show("Selection noted, no new commit as already exists.."),
                 call.show("Please choose a project type, or enter a new project type:"),
-                call.select_choice(f"{expected_prompt}", completing_choices=["Workout", "Ski"]),
+                call.select_choice(f"{expected_prompt}", completing_choices=["Workout", "Ski"], show_shortkeys=True),
                 call.show("Selection noted, no new commit as already exists.."),
                 call.show("Please choose a project, or enter a new project:"),
-                call.select_choice(f"{expected_prompt}",completing_choices=["Strength", "Core", "Alignment"]),
+                call.select_choice(f"{expected_prompt}",completing_choices=["Strength", "Core", "Alignment"], show_shortkeys=True),
                 call.show("Selection noted, no new commit as already exists.."),
                 call.show("Please choose an activity start date: [today]"),
-                call.select_choice(f"{expected_prompt}", completing_choices=[]),
+                call.select_choice(f"{expected_prompt}", completing_choices=[], show_shortkeys=False),
                 call.show('Please choose an activity start time: [now]'),
-                call.select_choice(f'{expected_prompt}', completing_choices=[]),
+                call.select_choice(f'{expected_prompt}', completing_choices=[], show_shortkeys=False),
                 call.show('Please choose an activity end time: [now]'),
-                call.select_choice(f'{expected_prompt}', completing_choices=[]),
+                call.select_choice(f'{expected_prompt}', completing_choices=[], show_shortkeys=False),
                 call.show('Please choose an activity name:'),
-                call.select_choice(f'{expected_prompt}', completing_choices=['Glute workout BWS wk1','Glutes','Upper body']),
+                call.select_choice(f'{expected_prompt}', completing_choices=['Glute workout BWS wk1','Glutes','Upper body'], show_shortkeys=True),
                 call.show('Enter any comments for the activity:'),
-                call.select_choice(f'{expected_prompt}', completing_choices=[]),
+                call.select_choice(f'{expected_prompt}', completing_choices=[], show_shortkeys=False),
                 call.show('New record committed...'),
                 call.show('Please confirm linking of activity  with project : ([y]/n)'),
-                call.select_choice(f'{expected_prompt}', completing_choices=[]),
+                call.select_choice(f'{expected_prompt}', completing_choices=[], show_shortkeys=False),
                 call.show('New record committed...'),
                 call.select_choice('Would you like to punch in an activity (top-down)? (y/[Enter to exit])'),
             ]
