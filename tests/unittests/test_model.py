@@ -21,7 +21,7 @@ sys.path.append('...') # dayrecorder/
 import model as m
 import schema as s
 from controllers import MainController, TerminalControllerRecord, TerminalView
-#for testing
+# for testing
 from sqlalchemy import MetaData
 
 
@@ -75,7 +75,9 @@ class TestDayRecord(unittest.TestCase):
         A5 = s.ActvtyRec(day=d, startt=parse('10:25').time(), endt=parse('10:30').time(), a_done='Diggins core')
         A6 = s.ActvtyRec(day=d, startt=parse('10:35').time(), endt=parse('10:40').time(), a_done='Glute activation')
         A7 = s.ActvtyRec(day=d, startt=parse('10:45').time(), endt=parse('10:45').time(), a_done='Stretching')
-        cls.dal.session.add_all([A1, A2, A3, A4, A5, A6, A7])
+        A8 = s.ActvtyRec(day=d, startt=parse('11:01').time(), endt=parse('11:02').time(), a_done='Glute workout BWS wk1', comments='not sweaty at all')
+        A9 = s.ActvtyRec(day=d, startt=parse('11:05').time(), endt=parse('11:07').time(), a_done='Ate something gluey', comments='just to test the query partial string method')
+        cls.dal.session.add_all([A1, A2, A3, A4, A5, A6, A7, A8, A9])
         cls.dal.session.commit()
 
         punchin1 = s.ProjectPunchin(a_id=A1.a_id, project='Stada och Tvatta')
@@ -299,8 +301,6 @@ class TestDayRecord(unittest.TestCase):
         '''
         pass
 
-
-
     def test_4_validate(self):
         ''' tests that the parsing and validation of user input works as expected
         tests that:
@@ -336,6 +336,18 @@ class TestDayRecord(unittest.TestCase):
         user_input: dict[str,str] = {'item_name':'Core workout', 'start_date':'', 'start_time':'14', 'end_time':'15000'}
         self.assertFalse(context.are_choices_valid(user_input), msg = 'Two valid=False should not give a valid=True.')
 
+    def test_5_substring_matches(self):
+        '''tests that substring query function of State classes work'''
+        user_state = m.ChooseActivity(user_level = m.UserIs.CHOOSE_ACTY, prev_user_level = m.UserIs.CHOOSE_PROJ, prev_choice_info = {'project':'Strength'}, existing_choices=['Glute workout BWS wk1', 'Glutes', 'Upper body'])
+        context = m.Context(user_state, session = self.dal.session)  # create a context object with the state as an attribute
+        qry_string = 'Glu'
+        match_results = user_state.query_partial_string(qry_string)
+        self.assertEqual(
+            [("Glute workout BWS wk1", 2), ('Ate something gluey',1),("Glute activation", 1), ("Glutes", 1)],
+            match_results,
+            msg="Query partial string now gives back the correct list of matches and their respective 'popularity'"
+        )
+
     @unittest.skip("Not implemented yet")
     def test_5_exc_catching(self):
         ''' tests that exceptions are correctly caught and displayed '''
@@ -355,8 +367,6 @@ class TestDayRecord(unittest.TestCase):
         self.assertEqual(results.count(), 2)
         self.assertEqual(results.filter(s.ActvtyRec.comments == 'testing email hatha').count(), 1)
 
-        #     self.assertFalse(u.check_this('dog'))
-        #     self.assertTrue(u.check_that('cat'))
 
 
 if __name__ == '__main__':
