@@ -476,43 +476,30 @@ class ChooseActivity(ChooseState):
             response['selection_noted'] = True
             return response
 
-        def query_partial_string(self, partial_string:str) -> list[tuple[str, int]]:
-            ''' query the db for the partial string and return the list of strings which match the partial string along with count'''
+    def query_partial_string(self, partial_string:str) -> list[tuple[str, str, int]]:
+        ''' query the db for the partial string and return the sorted list of strings which match the partial string along with count, along with parent
 
-            # Old style ORM querying:
-            # list_of_matches = list()  # effectively clears previous results
-            # activity_records = self._context.session.query(s.ActvtyRec).filter(s.ActvtyRec.a_done.like('%' + partial_string + '%'))
-            # results = activity_records.query(s.ActvtyRec.a_done, func.count(s.ActvtyRec.a_done).label("count")).group_by(s.ActvtyRec.a_done).all()
-            # results = (
-            #     self._context.session.query(s.ActvtyRec.a_done, func.count(s.ActvtyRec.a_done).label("count"))
-            #     .filter(s.ActvtyRec.a_done.like(f'%{partial_string}%'))
-            #     .group_by(s.ActvtyRec.a_done)
-            #     .all()
-            # )
-            qry_stmt = select(s.ActvtyRec).where(s.ActvtyRec.a_done.like('%' + partial_string + '%'))
-            activity_records = self._context.session.execute(qry_stmt)
-            count_qry_stmt = (select(s.ActvtyRec.a_done, func.count(s.ActvtyRec.a_done).label("count"))
-                                     .where(s.ActvtyRec.a_done.like('%' + partial_string + '%'))
-                                     .group_by(s.ActvtyRec.a_done)
-                                     .order_by(desc("count"), "a_done")
+        OBS: Notice how the aggregating query counts the number of that matching a_done string, not counts the number of (matching a_done, project) tuple
+        '''
+        sub_query = (
+            select(s.ActvtyRec.a_done, s.ProjectPunchin.project)
+            .join(s.ProjectPunchin, s.ActvtyRec.a_id == s.ProjectPunchin.a_id, isouter = 'True')
+            .alias("sub_query")
+        )
+        count_qry_stmt_with_parent = (
+            select(
+                sub_query.c.a_done,
+                sub_query.c.project,
+                func.count(sub_query.c.a_done).label("counted"),
             )
-            counted_activity_records = self._context.session.execute(count_qry_stmt)
-            list_of_matches = [(activity_match, count) for activity_match, count in counted_activity_records]
-            return list_of_matches
-            # list_of_matches = [(result.a_done, result.count) for result in results]
-            # return list_of_matches
-            # counted_activity_records = self._context.session.query(s.ActvtyRec.a_done, func.count('*').label('act_name_count')) \
-            #                                 .filter(s.ActvtyRec.a_done.like('%' + partial_string + '%'))
-            # # get distinct results : eg `select a_done, count(a_done) from act_recs where a_done like '%handla%' group by a_done;`
-            # # extended_query = activity_query.join(s.ProjectPunchin, s.ActvtyRec.a_id == s.ProjectPunchin.a_id)
-            # # results = extended_query.join(s.ProjectPunchin, s.ActvtyRec.a_id == s.ProjectPunchin.a_id)
-            # if activity_records.count() != 0:
-            #     _subrecords = _subrecords.distinct().order_by(s.ActvtyRec.a_done.asc())
-            # subtree[_record.project] = [_r.a_done for _r in _subrecords]
+            .where(sub_query.c.a_done.like("%" + partial_string + "%"))
+            .group_by(sub_query.c.a_done)
+            .order_by(desc("counted"), sub_query.c.a_done)
+        )
+        counted_activity_records = self._context.session.execute(count_qry_stmt_with_parent)
+        list_of_matches = [(activity_match, assoc_project, count) for activity_match, assoc_project, count in counted_activity_records]
+        return list_of_matches
 
-            # for _result in results.distinct():  # fill dict with count of each distinct result
-            #     distinct_stats[_result[0]] = results.filter(column_obj == _result[0]).count()  # since distinct returns 1-item tuple : eg (queryresult, )
-            # return []
 
 class ConfirmPunchin(ChooseState):
         def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE,

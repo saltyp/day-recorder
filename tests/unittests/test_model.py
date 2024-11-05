@@ -337,13 +337,19 @@ class TestDayRecord(unittest.TestCase):
         self.assertFalse(context.are_choices_valid(user_input), msg = 'Two valid=False should not give a valid=True.')
 
     def test_5_substring_matches(self):
-        '''tests that substring query function of State classes work'''
+        '''tests that substring query function of State classes work
+        '''
         user_state = m.ChooseActivity(user_level = m.UserIs.CHOOSE_ACTY, prev_user_level = m.UserIs.CHOOSE_PROJ, prev_choice_info = {'project':'Strength'}, existing_choices=['Glute workout BWS wk1', 'Glutes', 'Upper body'])
         context = m.Context(user_state, session = self.dal.session)  # create a context object with the state as an attribute
         qry_string = 'Glu'
         match_results = user_state.query_partial_string(qry_string)
         self.assertEqual(
-            [("Glute workout BWS wk1", 2), ('Ate something gluey',1),("Glute activation", 1), ("Glutes", 1)],
+            len(match_results),
+            4,
+            msg="Query partial string does a left [outer] join and as a result does not drop a_done with no punch_in",
+        )
+        self.assertEqual(
+            [("Glute workout BWS wk1","Strength", 2), ('Ate something gluey', None, 1), ("Glute activation","Alignment", 1), ("Glutes","Strength", 1)],
             match_results,
             msg="Query partial string now gives back the correct list of matches and their respective 'popularity'"
         )
