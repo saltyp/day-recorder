@@ -414,67 +414,67 @@ class ChooseProject(ChooseState):
 
 
 class ChooseActivity(ChooseState):
-        def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE,
-                        prev_user_level : Optional[UserIs] = None, prev_choice_info : Optional[dict[str,Any]] = None,
-                        existing_choices : list|None = None) -> None:
-            self._context: Optional[Context] = context
-            self._user_level: UserIs = user_level
-            self._prev_user_level: Optional[UserIs] = prev_user_level
-            self._prev_choice_info: Optional[dict[str,Any]] = prev_choice_info
-            self._existing_choices: Optional[list[str]] = existing_choices
-            self.input_validation: dict = {'item_name':Validator.is_valid_string, 'start_date':Validator.is_valid_date, 'start_time':Validator.is_valid_time, 'end_time':Validator.is_valid_time}
+    def __init__(self, context:Optional[Context] = None, user_level : UserIs = UserIs.DONE,
+                    prev_user_level : Optional[UserIs] = None, prev_choice_info : Optional[dict[str,Any]] = None,
+                    existing_choices : list|None = None) -> None:
+        self._context: Optional[Context] = context
+        self._user_level: UserIs = user_level
+        self._prev_user_level: Optional[UserIs] = prev_user_level
+        self._prev_choice_info: Optional[dict[str,Any]] = prev_choice_info
+        self._existing_choices: Optional[list[str]] = existing_choices
+        self.input_validation: dict = {'item_name':Validator.is_valid_string, 'start_date':Validator.is_valid_date, 'start_time':Validator.is_valid_time, 'end_time':Validator.is_valid_time}
 
-        def subtree_info(self) -> dict:
-            if self._existing_choices is not None:
-                return {_post_choice: [] for _post_choice in self._existing_choices}
-            else:
-                return {}
+    def subtree_info(self) -> dict:
+        if self._existing_choices is not None:
+            return {_post_choice: [] for _post_choice in self._existing_choices}
+        else:
+            return {}
 
-        def prompt_to_choose(self) -> list[PromptDict]:
-            prompts = list()
-            # Start date
-            greeting:str = f'Please choose an activity {"start date"}: [today]'
-            prompts.append({'field_name':'sdate', 'greeting':greeting, 'extra_info':{}, 'choices':[], 'validation_method':Validator.is_valid_date})
-            # Start time
-            greeting:str = f'Please choose an activity {"start time"}: [now]'
-            prompts.append({'field_name':'stime', 'greeting':greeting, 'extra_info':{}, 'choices':[], 'validation_method':Validator.is_valid_time})
-            # End Time
-            greeting:str = f'Please choose an activity {"end time"}: [now]'
-            prompts.append({'field_name':'etime', 'greeting':greeting, 'extra_info':{}, 'choices':[], 'validation_method':Validator.is_valid_time})
-            # Activity
-            greeting:str = f'Please choose an {"activity"} name:'
-            extra_info:dict[str,list] = self.subtree_info()
-            choices = [key for key in extra_info.keys()]
-            #TODO : add choices
-            prompts.append({'field_name':'activity', 'greeting':greeting, 'extra_info':extra_info, 'choices':choices, 'validation_method':Validator.is_valid_string})
-            #! greetings and prompts should be a list of dict for each item of response : eg start date, start time, end date, end time, comments
-            greeting:str = 'Enter any comments for the activity:'
-            prompts.append({'field_name':'comments', 'greeting':greeting, 'extra_info':{}, 'choices':[], 'validation_method':None})
-            return prompts
+    def prompt_to_choose(self) -> list[PromptDict]:
+        prompts = list()
+        # Start date
+        greeting:str = f'Please choose an activity {"start date"}: [today]'
+        prompts.append({'field_name':'sdate', 'greeting':greeting, 'extra_info':{}, 'choices':[], 'validation_method':Validator.is_valid_date})
+        # Start time
+        greeting:str = f'Please choose an activity {"start time"}: [now]'
+        prompts.append({'field_name':'stime', 'greeting':greeting, 'extra_info':{}, 'choices':[], 'validation_method':Validator.is_valid_time})
+        # End Time
+        greeting:str = f'Please choose an activity {"end time"}: [now]'
+        prompts.append({'field_name':'etime', 'greeting':greeting, 'extra_info':{}, 'choices':[], 'validation_method':Validator.is_valid_time})
+        # Activity
+        greeting:str = f'Please choose an {"activity"} name:'
+        extra_info:dict[str,list] = self.subtree_info()
+        choices = [key for key in extra_info.keys()]
+        # TODO : add choices
+        prompts.append({'field_name':'activity', 'greeting':greeting, 'extra_info':extra_info, 'choices':choices, 'validation_method':Validator.is_valid_string})
+        #! greetings and prompts should be a list of dict for each item of response : eg start date, start time, end date, end time, comments
+        greeting:str = 'Enter any comments for the activity:'
+        prompts.append({'field_name':'comments', 'greeting':greeting, 'extra_info':{}, 'choices':[], 'validation_method':None})
+        return prompts
 
-        def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
-            # commit activity
-            response: CommitResponse = {'selection_noted':False, 'new_commit': False, 'filtered_next_level': []}
-            #TODO : capture intergrity errors like Unique Erros
-            #TODO default correctly to default when field is None (eg empty string )
-            day = Parser.parse_date(chosen_item['sdate'])
-            startt = Parser.parse_time(chosen_item['stime'])
-            endt = Parser.parse_time(chosen_item['etime'])
-            event_: s.ActvtyRec = s.ActvtyRec(day = day,startt = startt,endt = endt,a_done = chosen_item['activity'],comments = chosen_item['comments'])
-            self._context.session.add(event_)
-            self._context.session.commit()
-            response['new_commit'] = True
-            #TODO: get details of commmit including record id
+    def commit_selection(self, chosen_item: dict, item_is_from_list:bool = False) -> CommitResponse:
+        # commit activity
+        response: CommitResponse = {'selection_noted':False, 'new_commit': False, 'filtered_next_level': []}
+        # TODO : capture intergrity errors like Unique Erros
+        # TODO default correctly to default when field is None (eg empty string )
+        day = Parser.parse_date(chosen_item['sdate'])
+        startt = Parser.parse_time(chosen_item['stime'])
+        endt = Parser.parse_time(chosen_item['etime'])
+        event_: s.ActvtyRec = s.ActvtyRec(day = day,startt = startt,endt = endt,a_done = chosen_item['activity'],comments = chosen_item['comments'])
+        self._context.session.add(event_)
+        self._context.session.commit()
+        response['new_commit'] = True
+        # TODO: get details of commmit including record id
 
-            response['filtered_next_level'] = sorted(list(self.subtree_info().keys()))
-            # update the state:
-            newState = ConfirmPunchin(self._context, user_level = UserIs.CONFIRM_PUNCHIN, prev_user_level = self._user_level,
+        response['filtered_next_level'] = sorted(list(self.subtree_info().keys()))
+        # update the state:
+        newState = ConfirmPunchin(self._context, user_level = UserIs.CONFIRM_PUNCHIN, prev_user_level = self._user_level,
                                        prev_choice_info = {'a_id' : event_.a_id, 'activity' : chosen_item['activity'],
                                                            'project': self._prev_choice_info['project']},
                                                            existing_choices=response['filtered_next_level'])
-            self._context.transition_to(newState)
-            response['selection_noted'] = True
-            return response
+        self._context.transition_to(newState)
+        response['selection_noted'] = True
+        return response
 
     def query_partial_string(self, partial_string:str) -> list[tuple[str, str, int]]:
         ''' query the db for the partial string and return the sorted list of strings which match the partial string along with count, along with parent

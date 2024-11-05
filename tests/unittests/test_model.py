@@ -374,7 +374,6 @@ class TestDayRecord(unittest.TestCase):
         self.assertEqual(results.filter(s.ActvtyRec.comments == 'testing email hatha').count(), 1)
 
 
-
 if __name__ == '__main__':
     logging.basicConfig(format='[%(filename)s:%(lineno)d] %(message)s', level = logging.DEBUG)
     logging.captureWarnings(True)  # for deprecation warnings
