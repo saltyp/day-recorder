@@ -40,6 +40,15 @@ class ChooseState(Protocol):
     - looking to do
     - has done
     - Context is the Model in the MVC architecture which si looking to do something, such as add a record to the db
+    State is used by the Model/Context to determine what can be done, how to do it (implementation), and what to do next
+    Attributes:
+    - context : Any : the context of the user. the context-state relationship is one-to-one and follows the State design pattern
+    - user_level : UserIs : the level of the user in the app
+    - prev_user_level : Optional[UserIs] : the previous level of the user in the app
+    - prev_choice_info : Optional[dict[str,Any]] : information about the previous choice made by the user
+    - existing_choices : Optional[list[str]] : the list of selection choices that are available to the user for commiting
+                                                (though the user can enter a new choice)
+
     '''
     _context: Any
     _user_level: UserIs

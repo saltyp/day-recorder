@@ -15,8 +15,8 @@ class TerminalControllerRecord:
         Intitializes the DataAccessLayer, the Context and the View
         The starting state is ChooseCategory
         Attributes:
-        model: Context : the model in the MVC architecture
-        view: TerminalView : the view in the MVC architecture
+            model: Context : the model in the MVC architecture
+            view: TerminalView : the view in the MVC architecture
         '''
         assert db_url is not None or session is not None, 'Either db_url or session must be passed in'
         if session is not None:
@@ -24,7 +24,15 @@ class TerminalControllerRecord:
         else:
             self.model: Context = Context(ChooseCategory(), db_url=db_url)  #? should this be another state like None or ChooseStart
         self.view:TerminalView = TerminalView()
-        self.view.short_keys = {"?" : "help", "q" : "quit", "l" : "list"}  # defines possible extra actions
+        self.view.short_keys = {"?" : "help", "q" : "quit"} # defines possible standard extra actions
+
+    def update_short_keys(self, addl_options: dict[str,str]) -> None:
+        current_options = self.view.short_keys
+        current_options.update(addl_options)
+        self.view.short_keys = current_options
+
+    def reset_short_keys(self) -> None:
+        self.view.short_keys = {"?" : "help", "q" : "quit"}
 
     def pretty_format_dict(self, dict_to_be_formatted:dict[str,list[str]])->str:
         ''' prints the dict in a column aligned way'''
@@ -59,12 +67,16 @@ class TerminalControllerRecord:
                     for _prompt in prompt_info:
                         while True:  # for relooping
                             self.view.show(_prompt['greeting'])
-                            # if _prompt['extra_info'] is not None:
-                            #     self.view.show(self.pretty_format_dict(_prompt['extra_info']))
-                            _user_response= self.view.select_choice('', completing_choices = _prompt['choices'], show_shortkeys=True if _prompt['choices'] else False)
+                            if _prompt['choices']:
+                                self.update_short_keys({ 'l' : 'list'})
+                            _user_response = self.view.select_choice(
+                                "",
+                                completing_choices=_prompt["choices"],
+                                show_shortkeys = True if self.view.short_keys else False,
+                            )
                             if _user_response in _prompt:
                                 item_is_from_choices = True
-                            #TODO: refactor this to make this an object, instead of loads of if/else statements
+                            # TODO: refactor this to make this an object, instead of loads of if/else statements
                             if _user_response in self.view.short_keys.keys():
                                 if _user_response == 'q':  # break
                                     break
@@ -81,6 +93,7 @@ class TerminalControllerRecord:
                                 while not _prompt['validation_method'](_user_response):
                                     _user_response= self.view.select_choice('Invalid response (format/value). Please re-enter:', completing_choices = _prompt['choices'])
                             user_choice[_prompt['field_name']] = _user_response
+                            self.reset_short_keys()
                             break  # if come this far, then no need to reloop : break out of the while True loop
                         if _user_response == 'q':
                             break

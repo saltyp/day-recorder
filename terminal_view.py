@@ -1,4 +1,4 @@
-#TODO: refactor as a singleton pattern given only one screen
+# TODO: refactor as a singleton pattern given only one screen
 
 # for UI completion
 import myutil as u
@@ -26,7 +26,11 @@ class SingletonMeta(type):
 class TerminalView(metaclass=SingletonMeta):
 
     def __init__(self) -> None:
-        self.__short_keys: dict[str,str] = {}  # defines possible extra actions eg {"?" : "help", "q" : "quit", "a" : "abort", "l" : "list"}
+        ''''
+        Attributes:
+        __short_keys: dict[str,str] : defines possible extra actions eg {"?" : "help", "q" : "quit", "a" : "abort", "l" : "list"}
+        '''
+        self.__short_keys: dict[str,str] = {}
 
     @property
     def short_keys(self) -> dict[str,str]:
@@ -57,7 +61,7 @@ class TerminalView(metaclass=SingletonMeta):
         if completing_choices is not None:
             u.readline.set_completer(u.MyCompleter(completing_choices).complete)
             u.readline.set_completer_delims(' ')
-        explainer : str = self.shortkey_letters_string() if show_shortkeys else ''
-        user_choice = input('\t...'+prompt+explainer+': >> ')
+        shortkey_options : str = self.shortkey_letters_string() if show_shortkeys else ''
+        user_choice = input("\t..." + prompt + shortkey_options + ": >> ")
         # user_choice = input(prompt+': >> ')
         return user_choice
