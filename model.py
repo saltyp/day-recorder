@@ -48,7 +48,7 @@ class ChooseState(Protocol):
     - prev_choice_info : Optional[dict[str,Any]] : information about the previous choice made by the user
     - existing_choices : Optional[list[str]] : the list of selection choices that are available to the user for commiting
                                                 (though the user can enter a new choice)
-
+    - extra_skey_methods : dict[str,Callable] : extra shortcut key methods to be used in the state
     '''
     _context: Any
     _user_level: UserIs
@@ -432,6 +432,7 @@ class ChooseActivity(ChooseState):
         self._prev_choice_info: Optional[dict[str,Any]] = prev_choice_info
         self._existing_choices: Optional[list[str]] = existing_choices
         self.input_validation: dict = {'item_name':Validator.is_valid_string, 'start_date':Validator.is_valid_date, 'start_time':Validator.is_valid_time, 'end_time':Validator.is_valid_time}
+        self.extra_skey_methods: dict[str,Callable] = {'match partial string':self.query_partial_string}  #first letter will be used as shortcut key char
 
     def subtree_info(self) -> dict:
         if self._existing_choices is not None:
@@ -485,7 +486,7 @@ class ChooseActivity(ChooseState):
         response['selection_noted'] = True
         return response
 
-    def query_partial_string(self, partial_string:str) -> list[tuple[str, str, int]]:
+    def query_partial_string(self, partial_string:str) -> list[tuple[str, str|None, int]]:
         ''' query the db for the partial string and return the sorted list of strings which match the partial string along with count, along with parent
 
         OBS: Notice how the aggregating query counts the number of that matching a_done string, not counts the number of (matching a_done, project) tuple

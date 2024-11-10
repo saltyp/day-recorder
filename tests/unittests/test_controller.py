@@ -307,6 +307,20 @@ class TestDayRecord(unittest.TestCase):
             # Confirm correct view output to user:
             greeting:str = f'\nPlease choose a {"category"}, or enter a new category:'
 
+    def test_9_pretty_printing(self):
+        ''' Tests that the pretty printing of the activity records works as expected
+        pretty_format_3tuples
+        '''
+        c = TerminalControllerRecord()
+        data: list[tuple[str,str|None,int]] = [('Glutes A','Weights',2),('Glutes','Weights',1),('Utegym',None,1)]
+        expected = (
+                    "Glutes A:       (2 counts) <- Weights\n"+
+                    "Glutes:         (1 counts) <- Weights\n"+
+                    "Utegym:         (1 counts) <- None\n"
+                    )
+        self.assertEqual(c.pretty_format_3tuples(data), expected)
+
+
 
 if __name__ == '__main__':
     logging.basicConfig(format='[%(filename)s:%(lineno)d] %(message)s', level = logging.DEBUG)

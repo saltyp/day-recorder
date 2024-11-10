@@ -4,6 +4,9 @@ from model import Context, ChooseCategory, UserIs, PromptDict
 from sqlalchemy.orm import Session
 from typing import TypedDict
 
+import logging
+# logging.basicConfig(level=logging.DEBUG)
+
 ### CONSTANTS ##########
 NO_IN_LIST_TO_SHOW = 5
 FIRST_ITEM_W = 15
@@ -47,6 +50,21 @@ class TerminalControllerRecord:
             return_string += '\n'
         return return_string
 
+    def pretty_format_3tuples(self, tuple_list_to_be_formatted:list[tuple[str,str|None,int]])->str:
+        ''' prints the list of tuples in a column aligned way'''
+        return_string: str = ''
+        for _match in tuple_list_to_be_formatted:
+            logging.debug(f'Processing tuple: {_match}')
+            return_string += (
+                _match[0]
+                + ":"
+                + (" " * (FIRST_ITEM_W - len(_match[0])))
+                + "(" + str(_match[2])+ " counts)"
+                + " <- " + str(_match[1])
+                + "\n"
+            )
+        return return_string
+
     def run(self):
         valid_input:bool = False
         # ? assume that user is starting entering from top-level category
@@ -67,8 +85,14 @@ class TerminalControllerRecord:
                     for _prompt in prompt_info:
                         while True:  # for relooping
                             self.view.show(_prompt['greeting'])
+                            # update shortcut key options avaiable :
                             if _prompt['choices']:
                                 self.update_short_keys({ 'l' : 'list'})
+                            # TODO : currently this ivar is set up so applies to entire object, not just this _prompt. Change to only apply to this _prompt
+                            if hasattr(self.model._user_state,'extra_skey_methods'):
+                                extra_shortcutkeys = {k[0]:k for k in self.model._user_state.extra_skey_methods.keys()}  # eg adds {'m' : 'match partial string'}
+                                self.update_short_keys(extra_shortcutkeys)
+                            # get user response:
                             _user_response = self.view.select_choice(
                                 "",
                                 completing_choices=_prompt["choices"],
@@ -88,6 +112,18 @@ class TerminalControllerRecord:
                                     continue
                                 if _user_response == '?':  # show and reloop
                                     self.view.show(self.view.show_shortkeys)
+                                    continue
+                                if _user_response in self.view.short_keys.keys():
+                                    logging.debug(f'Extra shortcut key pressed: {_user_response}')
+                                    if 'm' in self.view.short_keys.keys() and _user_response == 'm':  # maps to extra_skey_methods
+                                        submenu_choice = self.view.select_choice('Substring match query: please enter substring to search for')
+                                        method_name = self.model._user_state.extra_skey_methods[self.view.short_keys[_user_response]]
+                                        substring_matches :list[tuple[str, str, int]] = method_name(submenu_choice)
+                                        if substring_matches:
+                                            self.view.show('Substring matches found: ')
+                                            self.view.show(f'{self.pretty_format_3tuples(substring_matches)}')
+                                        else:
+                                            self.view.show('No matches found')
                                     continue
                             if _prompt['validation_method'] is not None:
                                 while not _prompt['validation_method'](_user_response):
