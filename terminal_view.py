@@ -44,10 +44,9 @@ class TerminalView(metaclass=SingletonMeta):
         sep: str = ","
         return '('+ sep.join([_k for _k in sorted(self.__short_keys.keys())]) +')'
 
-    def show_shortkeys(self)-> None:
-        for _k,_exp in self.__short_keys.items():
-            print(f'{_k} : {_exp}')
-        return
+    def show_shortkeys(self)-> str:
+        sep:str = "\n"
+        return sep.join([f'{_k} : {_exp}' for _k,_exp in self.__short_keys.items()])
 
     def show(self, quote):
         print(f'{quote}', end = '\n')

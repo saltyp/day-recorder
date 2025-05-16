@@ -111,7 +111,7 @@ class TerminalControllerRecord:
                                         self.view.show('No extra info to show')
                                     continue
                                 if _user_response == '?':  # show and reloop
-                                    self.view.show(self.view.show_shortkeys)
+                                    self.view.show(self.view.show_shortkeys())
                                     continue
                                 if _user_response in self.view.short_keys.keys():
                                     logging.debug(f'Extra shortcut key pressed: {_user_response}')
