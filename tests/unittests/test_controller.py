@@ -163,12 +163,40 @@ class TestDayRecord(unittest.TestCase):
             main_controller.run()
             self.assertEqual(id(main_controller.view),id(main_controller.controller_for_chosen_task.view),msg='Singleton pattern means that same view should be used.')
 
-    @unittest.skip("Not implemented yet")
     def test_6_controller_shortkey_menu_explanation(self):
         ''' Tests that shortkey_menu works: eg in `git add -p` you have shortkey_menu "[y,n,q,a,d,j,J,g,/,s,e,?]?"
         where if you type "?" you get the explanation of each of the shortkeys
         '''
-        pass
+        #  mock up TerminalView
+        with patch('controllers.TerminalView') as MockTerminalView:
+            old_category = 'Hushallsskotsel'
+            mock_view = MockTerminalView.return_value  # a Mock instance of TerminalView
+            # Define mocked class methods called :
+            # - simulate user input, with the following sequeunce of user inputs:
+            mock_view.select_choice.side_effect = ['y','?','q','' ]#,'?','q','']
+            # - simulate the view methods
+            mock_view.show.return_value = None
+            mock_view.show_shortkeys.return_value = "? : help\nq : quit\nl : list\n"
+            # run the controller
+            controller = TerminalControllerRecord(session = self.dal.session)
+            controller.run()
+            # Confirm correct view output to user:
+            expected_prompt = "" # "Please enter your choice"
+            # define the expected sequence of calls to the mocked TerminalView methods
+            calls_to_confirm_in_order = [
+                call.select_choice("Would you like to punch in an activity (top-down)? (y/[Enter to exit])"),
+                call.show("Please choose a category, or enter a new category:"),
+                call.select_choice(f"{expected_prompt}",completing_choices=["Hushallsskotsel", "Motion"], show_shortkeys=True),
+                # shortkey menu explanation is shown
+                call.show_shortkeys(),
+                call.show("? : help\nq : quit\nl : list\n"),
+                # call repeats after the shortkey menu is shown
+                call.show("Please choose a category, or enter a new category:"),
+                call.select_choice(f"{expected_prompt}",completing_choices=["Hushallsskotsel", "Motion"], show_shortkeys=True),
+                # after quitting ('q'), restart from beginning:
+                call.select_choice("Would you like to punch in an activity (top-down)? (y/[Enter to exit])")
+            ]
+            mock_view.assert_has_calls(calls_to_confirm_in_order, any_order=False)
 
     def test_7a_controller_prompts_user_simple_preexisting_cat(self):
         self.assertNotEqual(self.dal.session.query(s.Category).count(), 0)
